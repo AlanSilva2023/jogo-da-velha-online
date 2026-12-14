@@ -65,7 +65,7 @@
 
   const tituloJogo = document.getElementById("titulo-jogo");
   const statusJogo = document.getElementById("status-jogo");
-  const btnSairPartida = document.getElementById("btn-sair-partida");
+  const btnSairPartida = document.getElementById("btn-voltar-modo");
   const btnLerTabuleiro = document.getElementById("btn-ler-tabuleiro");
   const btnNovaPartidaLocal = document.getElementById("btn-nova-partida-local");
 
