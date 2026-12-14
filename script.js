@@ -307,7 +307,7 @@
   }
 
   function connect() {
-    debugWS("Iniciando conexão WebSocket...");
+    debugWS("Iniciando conexão WebSocket para: " + WS_URL);
     console.log("Conectando WebSocket para:", WS_URL);
     socket = new WebSocket(WS_URL);
 
