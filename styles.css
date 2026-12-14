@@ -487,6 +487,12 @@ body {
   padding: 20px;
   box-sizing: border-box;
 }
+
+/* Quando jogando contra o computador, tabuleiro na parte superior */
+body.modo-cpu #tabuleiro {
+  margin-top: 10px;
+  margin-bottom: 10px;
+}
 .modal-card {
   background-color: var(--surface);
   border: 2px solid var(--border);

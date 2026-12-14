@@ -152,6 +152,9 @@
     currentGameId = null;
     mySymbol = null;
 
+    // Remove classes de modo anterior
+    document.body.classList.remove('modo-cpu');
+
     showScreen("tela-jogo");
 
     if (modo === 'local-pvp') {
@@ -159,6 +162,8 @@
       setStatus(statusJogo, "Vez do jogador X");
       announce("Jogo local iniciado. Jogador X começa.");
     } else if (modo === 'local-cpu') {
+      // Adiciona classe para tabuleiro na parte superior
+      document.body.classList.add('modo-cpu');
       tituloJogo.textContent = "Contra o Computador";
       setStatus(statusJogo, "Sua vez (você é X)");
       announce("Jogo contra o computador. Você é X e começa.");
@@ -655,6 +660,7 @@
         leaveOnlineGame();
       }
     } else {
+      document.body.classList.remove('modo-cpu');
       showScreen("tela-modo");
     }
   });
@@ -681,6 +687,7 @@
 
   btnVoltarModoModal.addEventListener("click", () => {
     modalFim.style.display = "none";
+    document.body.classList.remove('modo-cpu');
     gameMode = null;
     currentGameId = null;
     mySymbol = null;
