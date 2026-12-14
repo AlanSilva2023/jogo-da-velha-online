@@ -351,7 +351,14 @@
       case "ok":
         loginMsg.textContent = data.message || "";
         loginMsg.style.color = "var(--primary)";
-        if (data.userId) {
+        // Se NÃO tem userId, é um registro bem-sucedido
+        if (!data.userId) {
+          loginMsg.textContent = "Conta criada com sucesso!";
+          loginNome.value = "";
+          loginSenha.value = "";
+          announce("Conta criada com sucesso! Agora faça login.");
+        } else {
+          // Login bem-sucedido
           userId = data.userId;
           userName = data.name || loginNome.value.trim();
           loginNome.value = "";
@@ -360,6 +367,7 @@
           lobbyNome.textContent = userName;
           setStatus(lobbyStatus, "Conectado — carregando usuários...");
           showScreen("tela-lobby");
+          // Solicita lista de usuários online
           send({ type: "get_online" });
           announce(`Bem-vindo, ${userName}.`);
         }
