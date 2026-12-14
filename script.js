@@ -150,12 +150,7 @@
 
     socket.onmessage = (event) => {
       let data;
-      try { data = JSON.parse(event.data); } catch { 
-        loginMsg.textContent = "WS mensagem não-JSON: " + event.data.substring(0, 50);
-        return; 
-      }
-      loginMsg.textContent = "WS msg: " + data.type + " - " + (data.message || "");
-      console.log('WS recebido:', data);
+      try { data = JSON.parse(event.data); } catch { return; }
       handleMessage(data);
     };
   }
@@ -183,9 +178,6 @@
 
   function handleMessage(data) {
     const type = data.type;
-    // Debug visível: mostra qualquer mensagem recebida
-    loginMsg.textContent = "Recebido: " + type + " - " + (data.message || "");
-    loginMsg.style.color = "var(--primary)";
 
     switch (type) {
       case "ok":
@@ -265,8 +257,6 @@
       loginMsg.style.color = "var(--x-color)";
       return;
     }
-    loginMsg.textContent = "Enviando login...";
-    loginMsg.style.color = "var(--primary)";
     send({ type: register ? "register" : "login", name: nome, password: senha });
   }
 
