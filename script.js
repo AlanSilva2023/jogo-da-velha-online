@@ -152,8 +152,9 @@
     currentGameId = null;
     mySymbol = null;
 
-    // Remove classes de modo anterior
-    document.body.classList.remove('modo-cpu');
+    // Remove classes de modo anterior e adiciona modo-jogo
+    document.body.classList.remove('modo-cpu', 'modo-jogo');
+    document.body.classList.add('modo-jogo');
 
     showScreen("tela-jogo");
 
@@ -573,7 +574,7 @@
     currentPlayer = 'X';
 
     // Adiciona classe para tabuleiro na parte superior
-    document.body.classList.add('modo-cpu');
+    document.body.classList.add('modo-jogo');
 
     showScreen("tela-jogo");
     tituloJogo.textContent = `Online vs ${opponent}`;
@@ -648,7 +649,7 @@
     if (currentGameId && socket) {
       send({ type: "leave" });
     }
-    document.body.classList.remove('modo-cpu');
+    document.body.classList.remove('modo-jogo');
     currentGameId = null;
     mySymbol = null;
     board = Array(9).fill("");
@@ -666,7 +667,7 @@
         leaveOnlineGame();
       }
     } else {
-      document.body.classList.remove('modo-cpu');
+      document.body.classList.remove('modo-jogo');
       showScreen("tela-modo");
     }
   });
@@ -693,7 +694,7 @@
 
   btnVoltarModoModal.addEventListener("click", () => {
     modalFim.style.display = "none";
-    document.body.classList.remove('modo-cpu');
+    document.body.classList.remove('modo-jogo');
     gameMode = null;
     currentGameId = null;
     mySymbol = null;
