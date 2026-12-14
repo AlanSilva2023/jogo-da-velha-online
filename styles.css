@@ -1,0 +1,366 @@
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --text: #111827;
+  --text-muted: #4b5563;
+  --border: #cbd5e1;
+  --primary: #1d4ed8;
+  --primary-hover: #1e40af;
+  --primary-text: #ffffff;
+  --secondary: #e2e8f0;
+  --secondary-text: #0f172a;
+  --x-color: #b91c1c;
+  --o-color: #1d4ed8;
+  --win-bg: #dcfce7;
+  --win-border: #15803d;
+  --focus-ring: #f59e0b;
+  --cell-bg: #ffffff;
+  --cell-occupied-bg: #f8fafc;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="high-contrast"]) {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --text: #f8fafc;
+    --text-muted: #cbd5e1;
+    --border: #475569;
+    --primary: #3b82f6;
+    --primary-hover: #2563eb;
+    --primary-text: #ffffff;
+    --secondary: #334155;
+    --secondary-text: #f8fafc;
+    --x-color: #f87171;
+    --o-color: #60a5fa;
+    --win-bg: #14532d;
+    --win-border: #4ade80;
+    --focus-ring: #fbbf24;
+    --cell-bg: #1e293b;
+    --cell-occupied-bg: #0f172a;
+  }
+}
+
+[data-theme="high-contrast"] {
+  --bg: #000000;
+  --surface: #000000;
+  --text: #ffffff;
+  --text-muted: #ffff00;
+  --border: #ffffff;
+  --primary: #ffff00;
+  --primary-hover: #e5e500;
+  --primary-text: #000000;
+  --secondary: #000000;
+  --secondary-text: #ffffff;
+  --x-color: #00ffff;
+  --o-color: #ffff00;
+  --win-bg: #004400;
+  --win-border: #00ff00;
+  --focus-ring: #ff00ff;
+  --cell-bg: #000000;
+  --cell-occupied-bg: #111111;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Classe somente para leitores de tela */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 16px;
+  background: var(--primary);
+  color: var(--primary-text);
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-weight: 700;
+  text-decoration: none;
+  z-index: 100;
+}
+
+.skip-link:focus {
+  top: 16px;
+}
+
+/* Foco altamente visível */
+:focus-visible {
+  outline: 4px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.app-header {
+  text-align: center;
+  padding: 20px 16px 8px;
+}
+
+.app-header h1 {
+  margin: 0;
+  font-size: 1.75rem;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+.app-main {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 12px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+}
+
+.card {
+  background-color: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.status-card {
+  text-align: center;
+}
+
+.status-text {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+/* Tabuleiro 3x3 com alvos grandes para Explorar por Toque */
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+}
+
+.cell {
+  aspect-ratio: 1 / 1;
+  min-height: 92px;
+  background-color: var(--cell-bg);
+  border: 3px solid var(--border);
+  border-radius: 14px;
+  font-size: 3rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text);
+  touch-action: manipulation;
+  user-select: none;
+  transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.cell:active:not([aria-disabled="true"]) {
+  transform: scale(0.96);
+}
+
+.cell[aria-disabled="true"] {
+  background-color: var(--cell-occupied-bg);
+  cursor: default;
+}
+
+.cell.mark-x {
+  color: var(--x-color);
+}
+
+.cell.mark-o {
+  color: var(--o-color);
+}
+
+.cell.winning-cell {
+  background-color: var(--win-bg);
+  border-color: var(--win-border);
+  border-width: 4px;
+}
+
+/* Botões com área mínima >= 48px */
+.button-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.btn {
+  min-height: 52px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  touch-action: manipulation;
+}
+
+.btn-primary {
+  background-color: var(--primary);
+  color: var(--primary-text);
+  border-color: var(--primary);
+}
+
+.btn-primary:hover {
+  background-color: var(--primary-hover);
+}
+
+.btn-secondary {
+  background-color: var(--secondary);
+  color: var(--secondary-text);
+}
+
+.btn-small {
+  min-height: 48px;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  background-color: var(--secondary);
+  color: var(--secondary-text);
+}
+
+.btn-toggle {
+  width: 100%;
+  background-color: var(--secondary);
+  color: var(--secondary-text);
+  text-align: left;
+  padding-left: 16px;
+}
+
+.btn-toggle[aria-pressed="true"] {
+  border-color: var(--primary);
+  box-shadow: inset 6px 0 0 var(--primary);
+}
+
+/* Placar */
+.scoreboard-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.scoreboard-header h2,
+.settings-card h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.scoreboard-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  text-align: center;
+}
+
+.score-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.score-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.score-value {
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+/* Configurações */
+.setting-group {
+  margin-top: 12px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.setting-label {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.setting-select {
+  min-height: 50px;
+  padding: 10px 12px;
+  font-size: 1rem;
+  border-radius: 10px;
+  border: 2px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+.toggles-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Ajuda */
+.help-summary {
+  font-weight: 700;
+  font-size: 1.05rem;
+  cursor: pointer;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+}
+
+.help-content ul {
+  margin: 12px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.app-footer {
+  text-align: center;
+  padding: 16px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cell {
+    transition: none;
+  }
+}
