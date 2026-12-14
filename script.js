@@ -1,5 +1,7 @@
 (() => {
-  "use strict";
+  try {
+    console.log("Script do jogo da velha carregado");
+    debugWS("Script carregado, conectando...");
 
   // ==================== CONFIGURAÇÃO ====================
   // Detecta se a página está em HTTPS para usar WebSocket seguro (wss://)
@@ -732,4 +734,9 @@
       }
     }
   });
+  } catch (e) {
+    console.error("Erro no script:", e);
+    const el = document.getElementById('debug-ws');
+    if (el) el.textContent = "Erro: " + e.message;
+  }
 })();
