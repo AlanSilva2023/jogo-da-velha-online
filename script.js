@@ -249,7 +249,7 @@
   }
 
   // ==================== LOGIN / REGISTRO ====================
-  function doLogin(register) {
+  function doLogin(register, savePassword = true) {
     const nome = loginNome.value.trim();
     const senha = loginSenha.value.trim();
     if (!nome || !senha) {
@@ -257,14 +257,28 @@
       loginMsg.style.color = "var(--x-color)";
       return;
     }
-    send({ type: register ? "register" : "login", name: nome, password: senha });
+    send({ type: register ? "register" : "login", name: nome, password: senha, savePassword });
   }
 
   btnLogin.addEventListener("click", () => doLogin(false));
-  btnRegister.addEventListener("click", () => doLogin(true));
+  btnRegister.addEventListener("click", () => {
+    const nome = loginNome.value.trim();
+    const senha = loginSenha.value.trim();
+    if (!nome || !senha) {
+      loginMsg.textContent = "Nome e senha são obrigatórios.";
+      loginMsg.style.color = "var(--x-color)";
+      return;
+    }
+    const salvar = confirm(
+      `Deseja salvar a senha do usuário "${nome}" no servidor?\n\n` +
+      "• Sim: a senha será salva e você poderá fazer login em qualquer dispositivo.\n" +
+      "• Não: a conta será criada, mas a senha NÃO será salva no servidor."
+    );
+    doLogin(true, salvar);
+  });
 
   loginSenha.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") doLogin(false);
+    if (e.key === "Enter") doLogin(false, true);
   });
 
   // ==================== LOBBY ====================
