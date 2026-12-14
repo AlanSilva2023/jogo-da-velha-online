@@ -161,6 +161,20 @@
       case "ok":
         loginMsg.textContent = data.message || "";
         loginMsg.style.color = "var(--primary)";
+        // Se o servidor retornou userId, é um login bem-sucedido
+        if (data.userId) {
+          userId = data.userId;
+          userName = data.name || loginNome.value.trim();
+          loginNome.value = "";
+          loginSenha.value = "";
+          loginMsg.textContent = "";
+          lobbyNome.textContent = userName;
+          setStatus(lobbyStatus, "Conectado — carregando usuários...");
+          showScreen("tela-lobby");
+          // Solicita lista de usuários online
+          send({ type: "get_online" });
+          announce(`Bem-vindo, ${userName}.`);
+        }
         break;
 
       case "error":
