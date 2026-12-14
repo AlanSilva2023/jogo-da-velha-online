@@ -151,9 +151,10 @@
     socket.onmessage = (event) => {
       let data;
       try { data = JSON.parse(event.data); } catch { 
-        console.log('WS mensagem não-JSON:', event.data); 
+        loginMsg.textContent = "WS mensagem não-JSON: " + event.data.substring(0, 50);
         return; 
       }
+      loginMsg.textContent = "WS msg: " + data.type + " - " + (data.message || "");
       console.log('WS recebido:', data);
       handleMessage(data);
     };
