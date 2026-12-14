@@ -727,6 +727,12 @@
       cell.classList.toggle("mark-o", value === "O");
       cell.classList.toggle("winning-cell", winningLine.includes(index));
     });
+
+    // Foco automático na primeira célula vazia para navegação por teclado
+    const primeiraCelulaVazia = document.querySelector('.cell:not([aria-disabled="true"])');
+    if (primeiraCelulaVazia && document.activeElement !== primeiraCelulaVazia) {
+      primeiraCelulaVazia.focus();
+    }
   }
 
   function checkWinner(b) {
