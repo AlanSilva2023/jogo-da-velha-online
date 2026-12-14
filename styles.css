@@ -364,3 +364,110 @@ body {
     transition: none;
   }
 }
+
+/* ===== Telas (login / lobby / jogo) ===== */
+.screen {
+  display: none;
+}
+.screen.active {
+  display: block;
+}
+
+#tela-login {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 20px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  text-align: center;
+}
+
+.login-card h1 {
+  margin: 0 0 8px;
+  font-size: 2rem;
+}
+
+.form-group {
+  text-align: left;
+  margin-bottom: 16px;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.form-group input {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  font-size: 1rem;
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+.msg {
+  margin-top: 12px;
+  min-height: 24px;
+  font-size: 0.9rem;
+}
+
+/* Lobby */
+#tela-lobby .app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.online-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.online-user {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background-color: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 12px;
+}
+
+.online-user span {
+  font-weight: 700;
+}
+
+.online-user .btn-convidar {
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 0.85rem;
+}
+
+.vazio {
+  text-align: center;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* Jogo */
+#tela-jogo .app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+#mic-status {
+  margin-top: 4px;
+}

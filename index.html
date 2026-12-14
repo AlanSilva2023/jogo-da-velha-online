@@ -3,152 +3,118 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Jogo da Velha Acessível</title>
+  <title>Jogo da Velha Online</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <a href="#tabuleiro" class="skip-link">Ir direto para o tabuleiro</a>
 
-  <header class="app-header">
-    <h1>Jogo da Velha Acessível</h1>
-    <p class="subtitle">Projetado para navegação completa com TalkBack e leitores de tela</p>
-  </header>
+  <div id="app">
+    <!-- Tela de login / registro -->
+    <section id="tela-login" class="screen active">
+      <div class="card login-card">
+        <h1>Jogo da Velha Online</h1>
+        <p class="subtitle">Entre ou crie sua conta para jogar contra outras pessoas</p>
 
-  <main id="conteudo-principal" class="app-main">
-    <!-- Regiões ao vivo para anúncios imediatos no TalkBack -->
-    <div id="anunciador-urgente" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
-    <div id="anunciador-educado" class="sr-only" aria-live="polite" aria-atomic="true"></div>
-
-    <!-- Status atual do jogo -->
-    <section aria-labelledby="titulo-status" class="card status-card">
-      <h2 id="titulo-status" class="sr-only">Status da partida</h2>
-      <p id="status-jogo" class="status-text" role="status" aria-live="polite">
-        Vez do jogador X. Escolha uma casa vazia no tabuleiro.
-      </p>
-    </section>
-
-    <!-- Tabuleiro 3x3 -->
-    <section aria-labelledby="titulo-tabuleiro" class="board-section">
-      <h2 id="titulo-tabuleiro" class="sr-only">Tabuleiro 3 por 3</h2>
-      <div
-        id="tabuleiro"
-        class="board"
-        role="group"
-        aria-label="Tabuleiro do Jogo da Velha, 3 linhas por 3 colunas"
-      >
-        <button type="button" class="cell" data-index="0" data-row="1" data-col="1" aria-label="Linha 1, coluna 1, vazio"></button>
-        <button type="button" class="cell" data-index="1" data-row="1" data-col="2" aria-label="Linha 1, coluna 2, vazio"></button>
-        <button type="button" class="cell" data-index="2" data-row="1" data-col="3" aria-label="Linha 1, coluna 3, vazio"></button>
-
-        <button type="button" class="cell" data-index="3" data-row="2" data-col="1" aria-label="Linha 2, coluna 1, vazio"></button>
-        <button type="button" class="cell" data-index="4" data-row="2" data-col="2" aria-label="Linha 2, coluna 2, vazio"></button>
-        <button type="button" class="cell" data-index="5" data-row="2" data-col="3" aria-label="Linha 2, coluna 3, vazio"></button>
-
-        <button type="button" class="cell" data-index="6" data-row="3" data-col="1" aria-label="Linha 3, coluna 1, vazio"></button>
-        <button type="button" class="cell" data-index="7" data-row="3" data-col="2" aria-label="Linha 3, coluna 2, vazio"></button>
-        <button type="button" class="cell" data-index="8" data-row="3" data-col="3" aria-label="Linha 3, coluna 3, vazio"></button>
-      </div>
-    </section>
-
-    <!-- Ações rápidas da partida -->
-    <section aria-labelledby="titulo-acoes" class="actions-section">
-      <h2 id="titulo-acoes" class="sr-only">Ações da partida</h2>
-      <div class="button-row">
-        <button type="button" id="btn-ler-tabuleiro" class="btn btn-secondary">
-          Ler tabuleiro
-        </button>
-        <button type="button" id="btn-reiniciar" class="btn btn-primary">
-          Nova partida
-        </button>
-      </div>
-    </section>
-
-    <!-- Placar -->
-    <section aria-labelledby="titulo-placar" class="card scoreboard-card">
-      <div class="scoreboard-header">
-        <h2 id="titulo-placar">Placar</h2>
-        <button type="button" id="btn-zerar-placar" class="btn btn-small">
-          Zerar placar
-        </button>
-      </div>
-      <div class="scoreboard-grid" role="list">
-        <div class="score-item" role="listitem">
-          <span class="score-label" id="label-placar-x">Jogador X</span>
-          <span class="score-value" id="placar-x" aria-labelledby="label-placar-x">0</span>
+        <div class="form-group">
+          <label for="login-nome">Nome de usuário</label>
+          <input type="text" id="login-nome" placeholder="Seu nome" autocomplete="username">
         </div>
-        <div class="score-item" role="listitem">
-          <span class="score-label" id="label-placar-empate">Empates</span>
-          <span class="score-value" id="placar-empate" aria-labelledby="label-placar-empate">0</span>
+        <div class="form-group">
+          <label for="login-senha">Senha</label>
+          <input type="password" id="login-senha" placeholder="Crie uma senha" autocomplete="new-password">
         </div>
-        <div class="score-item" role="listitem">
-          <span class="score-label" id="label-placar-o">Jogador O</span>
-          <span class="score-value" id="placar-o" aria-labelledby="label-placar-o">0</span>
+
+        <div class="button-row">
+          <button type="button" id="btn-login" class="btn btn-primary">Entrar</button>
+          <button type="button" id="btn-register" class="btn btn-secondary">Criar conta</button>
         </div>
+        <p id="login-msg" class="msg"></p>
       </div>
     </section>
 
-    <!-- Configurações de modo e acessibilidade -->
-    <section aria-labelledby="titulo-config" class="card settings-card">
-      <h2 id="titulo-config">Configurações</h2>
+    <!-- Lobby: lista de usuários online -->
+    <section id="tela-lobby" class="screen">
+      <header class="app-header">
+        <h1>Jogo da Velha Online</h1>
+        <p id="lobby-usuario" class="subtitle">Bem-vindo, <span id="lobby-nome"></span></p>
+        <button type="button" id="btn-logout" class="btn btn-small">Sair</button>
+      </header>
 
-      <div class="setting-group">
-        <label for="select-modo" class="setting-label">Modo de jogo</label>
-        <select id="select-modo" class="setting-select">
-          <option value="pvp">2 jogadores no mesmo aparelho</option>
-          <option value="cpu-facil">Contra o computador (Fácil)</option>
-          <option value="cpu-medio">Contra o computador (Médio)</option>
-          <option value="cpu-dificil">Contra o computador (Difícil)</option>
-        </select>
+      <div class="card status-card">
+        <h2 id="titulo-status" class="sr-only">Status</h2>
+        <p id="lobby-status" class="status-text" role="status" aria-live="polite">Conectando...</p>
       </div>
 
-      <div class="toggles-group">
-        <button
-          type="button"
-          id="btn-som"
-          class="btn btn-toggle"
-          aria-pressed="true"
+      <section aria-labelledby="titulo-online" class="board-section">
+        <h2 id="titulo-online">Usuários Online</h2>
+        <div id="lista-online" class="online-list">
+          <p class="vazio">Carregando usuários...</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="titulo-ajuda-lobby" class="card help-card">
+        <details>
+          <summary id="titulo-ajuda-lobby" class="help-summary">Como jogar online</summary>
+          <div class="help-content">
+            <ul>
+              <li>Escolha um usuário da lista e clique em <strong>Convidar</strong> para desafiá-lo.</li>
+              <li>Se receber um convite, aceite ou recuse na notificação que aparecerá.</li>
+              <li>Durante a partida, clique em uma casa vazia para marcar.</li>
+              <li>O primeiro a completar uma linha vence.</li>
+            </ul>
+          </div>
+        </details>
+      </section>
+    </section>
+
+    <!-- Tabuleiro de jogo -->
+    <section id="tela-jogo" class="screen app-main" id="conteudo-principal">
+      <div id="anunciador-urgente" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+      <div id="anunciador-educado" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+      <header class="app-header">
+        <h1>Partida Online</h1>
+        <button type="button" id="btn-sair-partida" class="btn btn-small">Sair da partida</button>
+      </header>
+
+      <section aria-labelledby="titulo-status-jogo" class="card status-card">
+        <h2 id="titulo-status-jogo" class="sr-only">Status da partida</h2>
+        <p id="status-jogo" class="status-text" role="status" aria-live="polite">Conectando à partida...</p>
+      </section>
+
+      <section aria-labelledby="titulo-tabuleiro" class="board-section">
+        <h2 id="titulo-tabuleiro" class="sr-only">Tabuleiro 3 por 3</h2>
+        <div
+          id="tabuleiro"
+          class="board"
+          role="group"
+          aria-label="Tabuleiro do Jogo da Velha, 3 linhas por 3 colunas"
         >
-          Sons: Ativado
-        </button>
-        <button
-          type="button"
-          id="btn-vibracao"
-          class="btn btn-toggle"
-          aria-pressed="true"
-        >
-          Vibração: Ativada
-        </button>
-        <button
-          type="button"
-          id="btn-contraste"
-          class="btn btn-toggle"
-          aria-pressed="false"
-        >
-          Alto contraste: Desativado
-        </button>
-      </div>
-    </section>
-
-    <!-- Ajuda para TalkBack -->
-    <section aria-labelledby="titulo-ajuda" class="card help-card">
-      <details>
-        <summary id="titulo-ajuda" class="help-summary">
-          Como jogar com o TalkBack
-        </summary>
-        <div class="help-content">
-          <ul>
-            <li><strong>Explorar o tabuleiro:</strong> deslize o dedo para a direita ou para a esquerda, ou toque diretamente na tela para ouvir a posição (linha e coluna) e o estado de cada casa.</li>
-            <li><strong>Fazer uma jogada:</strong> com a casa desejada selecionada, dê dois toques em qualquer lugar da tela para marcar.</li>
-            <li><strong>Ouvir o tabuleiro inteiro:</strong> acione o botão <em>Ler tabuleiro</em> para ouvir o resumo completo de todas as linhas.</li>
-            <li><strong>Teclado externo:</strong> use as setas direcionais para navegar entre as casas, Enter ou Espaço para marcar, tecla L para ler o tabuleiro e tecla R para iniciar uma nova partida.</li>
-          </ul>
+          <button type="button" class="cell" data-index="0" data-row="1" data-col="1" aria-label="Linha 1, coluna 1, vazio"></button>
+          <button type="button" class="cell" data-index="1" data-row="1" data-col="2" aria-label="Linha 1, coluna 2, vazio"></button>
+          <button type="button" class="cell" data-index="2" data-row="1" data-col="3" aria-label="Linha 1, coluna 3, vazio"></button>
+          <button type="button" class="cell" data-index="3" data-row="2" data-col="1" aria-label="Linha 2, coluna 1, vazio"></button>
+          <button type="button" class="cell" data-index="4" data-row="2" data-col="2" aria-label="Linha 2, coluna 2, vazio"></button>
+          <button type="button" class="cell" data-index="5" data-row="2" data-col="3" aria-label="Linha 2, coluna 3, vazio"></button>
+          <button type="button" class="cell" data-index="6" data-row="3" data-col="1" aria-label="Linha 3, coluna 1, vazio"></button>
+          <button type="button" class="cell" data-index="7" data-row="3" data-col="2" aria-label="Linha 3, coluna 2, vazio"></button>
+          <button type="button" class="cell" data-index="8" data-row="3" data-col="3" aria-label="Linha 3, coluna 3, vazio"></button>
         </div>
-      </details>
+      </section>
+
+      <section aria-labelledby="titulo-acoes" class="actions-section">
+        <h2 id="titulo-acoes" class="sr-only">Ações da partida</h2>
+        <div class="button-row">
+          <button type="button" id="btn-ler-tabuleiro" class="btn btn-secondary">Ler tabuleiro</button>
+          <button type="button" id="btn-desistir" class="btn btn-secondary">Desistir</button>
+        </div>
+      </section>
     </section>
-  </main>
+  </div>
 
   <footer class="app-footer">
-    <p>Jogo da Velha 100% acessível.</p>
+    <p>Jogo da Velha Online — API WebSocket ws://162.35.27.25:4041/ws</p>
   </footer>
 
   <script src="script.js"></script>
