@@ -68,6 +68,10 @@
   const btnSairPartida = document.getElementById("btn-voltar-modo");
   const btnLerTabuleiro = document.getElementById("btn-ler-tabuleiro");
   const btnNovaPartidaLocal = document.getElementById("btn-nova-partida-local");
+  const btnJogarNovamente = document.getElementById("btn-jogar-novamente");
+  const btnVoltarModoModal = document.getElementById("btn-voltar-modo-modal");
+  const modalFim = document.getElementById("modal-fim");
+  const modalFimMensagem = document.getElementById("modal-fim-mensagem");
 
   const cells = Array.from(document.querySelectorAll(".cell"));
   const tabuleiro = document.getElementById("tabuleiro");
@@ -595,6 +599,24 @@
     winningLine = [];
     updateBoardUI();
 
+    // Se for modo local, exibe o modal de fim de partida
+    if (gameMode === 'local-pvp' || gameMode === 'local-cpu') {
+      let mensagem = '';
+      if (winner === 'draw') {
+        mensagem = 'Empate! Ninguém venceu.';
+      } else {
+        const nomeVencedor = winner === 'X' ? 'Jogador X' : 'Jogador O';
+        mensagem = nomeVencedor + ' venceu!';
+      }
+      modalFimMensagem.textContent = mensagem;
+      modalFim.style.display = 'flex';
+      announce(mensagem);
+      playSoundEffect(winner === 'draw' ? 'draw' : 'win');
+      vibrate(winner === 'draw' ? [60, 40, 60] : [80, 50, 80, 50, 140]);
+      return;
+    }
+
+    // Modo online - comportamento existente
     if (winner === "draw") {
       setStatus(statusJogo, "Empate! Ninguém venceu.");
       announce("Empate! Ninguém venceu esta partida.");
@@ -608,10 +630,8 @@
       vibrate(meWon ? [80, 50, 80, 50, 140] : [40, 40, 40]);
     }
 
-    if (gameMode === 'online') {
-      currentGameId = null;
-      mySymbol = null;
-    }
+    currentGameId = null;
+    mySymbol = null;
   }
 
   function leaveOnlineGame() {
@@ -637,6 +657,38 @@
     } else {
       showScreen("tela-modo");
     }
+  });
+
+  // ==================== MODAL DE FIM DE PARTIDA ====================
+  btnJogarNovamente.addEventListener("click", () => {
+    modalFim.style.display = "none";
+    board = Array(9).fill("");
+    gameOver = false;
+    currentPlayer = 'X';
+    winningLine = [];
+    updateBoardUI();
+    if (gameMode === 'local-pvp') {
+      setStatus(statusJogo, "Vez do jogador X");
+      announce("Nova partida. Jogador X começa.");
+    } else if (gameMode === 'local-cpu') {
+      setStatus(statusJogo, "Sua vez (você é X)");
+      announce("Nova partida. Você é X e começa.");
+      if (currentPlayer === 'O') {
+        setTimeout(() => jogadaCPU(), 600);
+      }
+    }
+  });
+
+  btnVoltarModoModal.addEventListener("click", () => {
+    modalFim.style.display = "none";
+    gameMode = null;
+    currentGameId = null;
+    mySymbol = null;
+    board = Array(9).fill("");
+    gameOver = false;
+    currentPlayer = 'X';
+    winningLine = [];
+    showScreen("tela-modo");
   });
 
   // ==================== TABULEIRO ====================
