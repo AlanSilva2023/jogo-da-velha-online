@@ -770,6 +770,14 @@
     gameOver = result !== null || board.every((c) => c !== "");
     updateBoardUI();
 
+    // Foco automático na próxima célula vazia para navegação por teclado
+    setTimeout(() => {
+      const primeiraCelulaVazia = document.querySelector('.cell:not([aria-disabled="true"])');
+      if (primeiraCelulaVazia && !gameOver) {
+        primeiraCelulaVazia.focus();
+      }
+    }, 100);
+
     if (gameOver) {
       endGame(result ? result.winner : "draw", board);
       return;
