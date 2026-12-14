@@ -204,15 +204,30 @@ body {
 
 /* Foco visível para navegação por teclado nas células do tabuleiro */
 .cell:focus-visible {
-  outline: 4px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: 5px solid var(--focus-ring);
+  outline-offset: 3px;
   background-color: var(--secondary);
+  z-index: 1;
 }
 
 /* Garante foco nas células do tabuleiro */
 .cell:focus {
   outline: none;
-  box-shadow: 0 0 0 4px var(--focus-ring);
+  box-shadow: 0 0 0 5px var(--focus-ring);
+  z-index: 1;
+}
+
+/* Celula focada fica mais clara */
+.cell:focus-visible.mark-x,
+.cell:focus.mark-x {
+  background-color: var(--cell-bg);
+  filter: brightness(1.2);
+}
+
+.cell:focus-visible.mark-o,
+.cell:focus.mark-o {
+  background-color: var(--cell-bg);
+  filter: brightness(1.2);
 }
 
 .cell.winning-cell {
