@@ -150,7 +150,11 @@
 
     socket.onmessage = (event) => {
       let data;
-      try { data = JSON.parse(event.data); } catch { return; }
+      try { data = JSON.parse(event.data); } catch { 
+        console.log('WS mensagem não-JSON:', event.data); 
+        return; 
+      }
+      console.log('WS recebido:', data);
       handleMessage(data);
     };
   }
