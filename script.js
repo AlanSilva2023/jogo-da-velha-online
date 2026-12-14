@@ -572,6 +572,9 @@
     winningLine = [];
     currentPlayer = 'X';
 
+    // Adiciona classe para tabuleiro na parte superior
+    document.body.classList.add('modo-cpu');
+
     showScreen("tela-jogo");
     tituloJogo.textContent = `Online vs ${opponent}`;
     setStatus(statusJogo, mySymbol === "X" ? "Sua vez" : `Aguardando ${opponent}`);
@@ -645,6 +648,7 @@
     if (currentGameId && socket) {
       send({ type: "leave" });
     }
+    document.body.classList.remove('modo-cpu');
     currentGameId = null;
     mySymbol = null;
     board = Array(9).fill("");
