@@ -2,7 +2,11 @@
   "use strict";
 
   // ==================== CONFIGURAÇÃO ====================
-  const WS_URL = "ws://162.35.27.25:4041/ws";
+  // Detecta se a página está em HTTPS para usar WebSocket seguro (wss://)
+  const isHttps = window.location.protocol === 'https:';
+  const WS_URL = isHttps
+    ? 'wss://162.35.27.25/ws'
+    : 'ws://162.35.27.25:4041/ws';
 
   const WINNING_LINES = [
     [0, 1, 2], [3, 4, 5], [6, 7, 8],
