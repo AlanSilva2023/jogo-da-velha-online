@@ -261,6 +261,8 @@
       loginMsg.style.color = "var(--x-color)";
       return;
     }
+    loginMsg.textContent = "Enviando login...";
+    loginMsg.style.color = "var(--primary)";
     send({ type: register ? "register" : "login", name: nome, password: senha });
   }
 
