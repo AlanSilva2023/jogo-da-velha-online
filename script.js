@@ -126,6 +126,11 @@
     socket.onopen = () => {
       console.log("WebSocket conectado");
       setStatus(lobbyStatus, "Conectado ao servidor");
+      // Enviar mensagens pendentes na fila
+      while (sendQueue.length > 0) {
+        const pending = sendQueue.shift();
+        socket.send(JSON.stringify(pending));
+      }
     };
 
     socket.onclose = () => {
@@ -146,11 +151,24 @@
     };
   }
 
+  // Fila de mensagens pendentes enquanto o socket não está aberto
+  let sendQueue = [];
+
   function send(data) {
     if (socket && socket.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify(data));
+      // Enviar mensagens pendentes na fila
+      while (sendQueue.length > 0) {
+        const pending = sendQueue.shift();
+        socket.send(JSON.stringify(pending));
+      }
     } else {
-      announce("Não está conectado ao servidor.");
+      // Enfileirar para enviar quando o socket abrir
+      sendQueue.push(data);
+      if (socket && socket.readyState !== WebSocket.OPEN && socket.readyState !== WebSocket.CONNECTING) {
+        // Socket fechou ou não existe, tentar reconectar
+        connect();
+      }
     }
   }
 
