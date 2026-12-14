@@ -158,6 +158,8 @@
     showScreen("tela-jogo");
 
     if (modo === 'local-pvp') {
+      // Adiciona classe para tabuleiro na parte superior
+      document.body.classList.add('modo-cpu');
       tituloJogo.textContent = "2 Jogadores";
       setStatus(statusJogo, "Vez do jogador X");
       announce("Jogo local iniciado. Jogador X começa.");
