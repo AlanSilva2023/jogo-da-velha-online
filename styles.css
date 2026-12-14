@@ -202,6 +202,19 @@ body {
   color: var(--o-color);
 }
 
+/* Foco visível para navegação por teclado nas células do tabuleiro */
+.cell:focus-visible {
+  outline: 4px solid var(--focus-ring);
+  outline-offset: 2px;
+  background-color: var(--secondary);
+}
+
+/* Garante foco nas células do tabuleiro */
+.cell:focus {
+  outline: none;
+  box-shadow: 0 0 0 4px var(--focus-ring);
+}
+
 .cell.winning-cell {
   background-color: var(--win-bg);
   border-color: var(--win-border);
