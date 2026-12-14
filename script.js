@@ -365,6 +365,7 @@
       case "ok":
         loginMsg.textContent = data.message || "";
         loginMsg.style.color = "var(--primary)";
+        debugWS("Resposta ok: userId=" + data.userId + ", name=" + data.name);
         // Se NÃO tem userId, é um registro bem-sucedido
         if (!data.userId) {
           loginMsg.textContent = "Conta criada com sucesso!";
