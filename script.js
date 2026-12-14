@@ -802,19 +802,15 @@
 
       switch (event.key) {
         case "ArrowRight":
-          // Mesmo índice da linha, próxima coluna (sem passar da coluna 2)
           if (col < 2) targetIndex = row * 3 + (col + 1);
           break;
         case "ArrowLeft":
-          // Mesmo índice da linha, coluna anterior (sem passar da coluna 0)
           if (col > 0) targetIndex = row * 3 + (col - 1);
           break;
         case "ArrowDown":
-          // Próxima linha, mesma coluna (sem passar da linha 2)
           if (row < 2) targetIndex = (row + 1) * 3 + col;
           break;
         case "ArrowUp":
-          // Linha anterior, mesma coluna (sem passar da linha 0)
           if (row > 0) targetIndex = (row - 1) * 3 + col;
           break;
         default:
