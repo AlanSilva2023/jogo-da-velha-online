@@ -306,6 +306,11 @@
     console.log('WS:', msg);
   }
 
+  let pingInterval = null;
+  let reconnectAttempts = 0;
+  const maxReconnectAttempts = 10;
+  let isReconnecting = false;
+
   function connect() {
     debugWS("Iniciando conexão WebSocket para: " + WS_URL);
     console.log("Conectando WebSocket para:", WS_URL);
@@ -314,7 +319,10 @@
     socket.onopen = () => {
       console.log("WebSocket conectado");
       debugWS("WebSocket conectado");
+      reconnectAttempts = 0;
+      isReconnecting = false;
       setStatus(lobbyStatus, "Conectado ao servidor");
+      startPingInterval();
       while (sendQueue.length > 0) {
         const pending = sendQueue.shift();
         socket.send(JSON.stringify(pending));
@@ -324,8 +332,10 @@
     socket.onclose = () => {
       console.log("WebSocket desconectado");
       debugWS("WebSocket desconectado");
+      stopPingInterval();
       setStatus(lobbyStatus, "Desconectado do servidor");
       announce("Conexão com o servidor perdida.");
+      attemptReconnect();
     };
 
     socket.onerror = (e) => {
@@ -339,6 +349,34 @@
       try { data = JSON.parse(event.data); } catch { return; }
       handleMessage(data);
     };
+  }
+
+  function startPingInterval() {
+    stopPingInterval();
+    pingInterval = setInterval(() => {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: "ping" }));
+      }
+    }, 30000);
+  }
+
+  function stopPingInterval() {
+    if (pingInterval) {
+      clearInterval(pingInterval);
+      pingInterval = null;
+    }
+  }
+
+  function attemptReconnect() {
+    if (isReconnecting || reconnectAttempts >= maxReconnectAttempts) return;
+    isReconnecting = true;
+    reconnectAttempts++;
+    const delay = Math.min(1000 * reconnectAttempts, 10000);
+    debugWS("Reconectando em " + (delay / 1000) + "s (tentativa " + reconnectAttempts + ")...");
+    setTimeout(() => {
+      isReconnecting = false;
+      connect();
+    }, delay);
   }
 
   let sendQueue = [];
@@ -362,6 +400,10 @@
     const type = data.type;
 
     switch (type) {
+      case "pong":
+        // Resposta do heartbeat - conexão está viva
+        break;
+
       case "ok":
         loginMsg.textContent = data.message || "";
         loginMsg.style.color = "var(--primary)";
