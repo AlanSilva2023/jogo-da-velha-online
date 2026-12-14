@@ -297,11 +297,19 @@
   }
 
   // ==================== WEBSOCKET (ONLINE) ====================
+  // Debug: mostrar estado do WebSocket no DOM
+  function debugWS(msg) {
+    const el = document.getElementById('debug-ws');
+    if (el) el.textContent = msg;
+    console.log('WS:', msg);
+  }
+
   function connect() {
     socket = new WebSocket(WS_URL);
 
     socket.onopen = () => {
       console.log("WebSocket conectado");
+      debugWS("WebSocket conectado");
       setStatus(lobbyStatus, "Conectado ao servidor");
       while (sendQueue.length > 0) {
         const pending = sendQueue.shift();
@@ -311,12 +319,14 @@
 
     socket.onclose = () => {
       console.log("WebSocket desconectado");
+      debugWS("WebSocket desconectado");
       setStatus(lobbyStatus, "Desconectado do servidor");
       announce("Conexão com o servidor perdida.");
     };
 
     socket.onerror = (e) => {
       console.error("Erro WebSocket:", e);
+      debugWS("Erro WebSocket");
       setStatus(lobbyStatus, "Erro de conexão");
     };
 
