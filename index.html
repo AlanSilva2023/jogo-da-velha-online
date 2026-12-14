@@ -7,11 +7,31 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <a href="#tabuleiro" class="skip-link">Ir direto para o tabuleiro</a>
+  <a href="#tela-modo" class="skip-link">Ir direto para jogar</a>
 
   <div id="app">
+    <!-- Tela de seleção de modo de jogo -->
+    <section id="tela-modo" class="screen active">
+      <div class="card login-card">
+        <h1>Jogo da Velha</h1>
+        <p class="subtitle">Escolha como quer jogar</p>
+
+        <div class="button-row">
+          <button type="button" id="btn-modo-local" class="btn btn-primary" style="min-height: 60px;">
+            2 jogadores (mesmo aparelho)
+          </button>
+          <button type="button" id="btn-modo-cpu" class="btn btn-secondary" style="min-height: 60px;">
+            Contra o computador
+          </button>
+          <button type="button" id="btn-modo-online" class="btn btn-secondary" style="min-height: 60px;">
+            Jogar online (precisa de conta)
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- Tela de login / registro -->
-    <section id="tela-login" class="screen active">
+    <section id="tela-login" class="screen">
       <div class="card login-card">
         <h1>Jogo da Velha Online</h1>
         <p class="subtitle">Entre ou crie sua conta para jogar contra outras pessoas</p>
@@ -30,6 +50,9 @@
           <button type="button" id="btn-register" class="btn btn-secondary">Criar conta</button>
         </div>
         <p id="login-msg" class="msg"></p>
+        <p style="margin-top: 12px; font-size: 0.85rem; color: var(--text-muted);">
+          Não tem conta? Crie uma agora mesmo.
+        </p>
       </div>
     </section>
 
@@ -69,18 +92,18 @@
     </section>
 
     <!-- Tabuleiro de jogo -->
-    <section id="tela-jogo" class="screen app-main" id="conteudo-principal">
+    <section id="tela-jogo" class="screen app-main">
       <div id="anunciador-urgente" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
       <div id="anunciador-educado" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
       <header class="app-header">
-        <h1>Partida Online</h1>
-        <button type="button" id="btn-sair-partida" class="btn btn-small">Sair da partida</button>
+        <h1 id="titulo-jogo">Partida</h1>
+        <button type="button" id="btn-voltar-modo" class="btn btn-small">Voltar à seleção</button>
       </header>
 
       <section aria-labelledby="titulo-status-jogo" class="card status-card">
         <h2 id="titulo-status-jogo" class="sr-only">Status da partida</h2>
-        <p id="status-jogo" class="status-text" role="status" aria-live="polite">Conectando à partida...</p>
+        <p id="status-jogo" class="status-text" role="status" aria-live="polite">Preparando partida...</p>
       </section>
 
       <section aria-labelledby="titulo-tabuleiro" class="board-section">
@@ -107,14 +130,14 @@
         <h2 id="titulo-acoes" class="sr-only">Ações da partida</h2>
         <div class="button-row">
           <button type="button" id="btn-ler-tabuleiro" class="btn btn-secondary">Ler tabuleiro</button>
-          <button type="button" id="btn-desistir" class="btn btn-secondary">Desistir</button>
+          <button type="button" id="btn-nova-partida-local" class="btn btn-secondary">Nova partida</button>
         </div>
       </section>
     </section>
   </div>
 
   <footer class="app-footer">
-    <p>Jogo da Velha Online — API WebSocket ws://162.35.27.25:4041/ws</p>
+    <p>Jogo da Velha — Local e Online</p>
   </footer>
 
   <script src="script.js"></script>

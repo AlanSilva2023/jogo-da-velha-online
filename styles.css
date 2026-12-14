@@ -471,3 +471,39 @@ body {
 #mic-status {
   margin-top: 4px;
 }
+
+/* Tela de seleção de modo */
+#tela-modo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 20px;
+}
+
+#tela-modo .login-card {
+  width: 100%;
+  max-width: 400px;
+  text-align: center;
+}
+
+#tela-modo .login-card h1 {
+  margin: 0 0 8px;
+  font-size: 2rem;
+}
+
+#tela-modo .button-row {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#tela-modo .button-row .btn {
+  width: 100%;
+  text-align: left;
+  padding-left: 20px;
+  padding-right: 20px;
+  min-height: 56px;
+  font-size: 1rem;
+}

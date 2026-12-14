@@ -19,25 +19,36 @@
   let userId = null;
   let userName = null;
   let currentGameId = null;
-  let mySymbol = null;           // 'X' ou 'O' na partida atual
+  let mySymbol = null;           // 'X' ou 'O' na partida online
+
+  // Jogo local
+  let gameMode = null;           // 'online' | 'local-pvp' | 'local-cpu'
+  let cpuDifficulty = 'medio';   // 'facil' | 'medio' | 'dificil'
   let board = Array(9).fill("");
   let gameOver = false;
+  let currentPlayer = 'X';       // 'X' começa
   let winningLine = [];
 
   let soundEnabled = true;
   let vibrationEnabled = true;
   let highContrastEnabled = false;
 
-  // Convite pendente recebido
-  let pendingInvite = null;      // { from, gameId }
+  // Convite pendente recebido (online)
+  let pendingInvite = null;
 
   // Contexto de áudio (Web Audio API)
   let audioCtx = null;
 
   // ==================== DOM ====================
+  const telaModo = document.getElementById("tela-modo");
   const telaLogin = document.getElementById("tela-login");
   const telaLobby = document.getElementById("tela-lobby");
   const telaJogo = document.getElementById("tela-jogo");
+
+  const btnModoLocal = document.getElementById("btn-modo-local");
+  const btnModoCpu = document.getElementById("btn-modo-cpu");
+  const btnModoOnline = document.getElementById("btn-modo-online");
+  const btnVoltarModo = document.getElementById("btn-voltar-modo");
 
   const loginNome = document.getElementById("login-nome");
   const loginSenha = document.getElementById("login-senha");
@@ -50,10 +61,11 @@
   const btnLogout = document.getElementById("btn-logout");
   const listaOnline = document.getElementById("lista-online");
 
+  const tituloJogo = document.getElementById("titulo-jogo");
   const statusJogo = document.getElementById("status-jogo");
   const btnSairPartida = document.getElementById("btn-sair-partida");
   const btnLerTabuleiro = document.getElementById("btn-ler-tabuleiro");
-  const btnDesistir = document.getElementById("btn-desistir");
+  const btnNovaPartidaLocal = document.getElementById("btn-nova-partida-local");
 
   const cells = Array.from(document.querySelectorAll(".cell"));
   const tabuleiro = document.getElementById("tabuleiro");
@@ -123,14 +135,174 @@
     if (el) el.textContent = text;
   }
 
-  // ==================== WEBSOCKET ====================
+  // ==================== JOGO LOCAL ====================
+  function iniciarJogoLocal(modo, dificuldade = 'medio') {
+    gameMode = modo;
+    cpuDifficulty = dificuldade;
+    board = Array(9).fill("");
+    gameOver = false;
+    currentPlayer = 'X';
+    winningLine = [];
+    currentGameId = null;
+    mySymbol = null;
+
+    showScreen("tela-jogo");
+
+    if (modo === 'local-pvp') {
+      tituloJogo.textContent = "2 Jogadores";
+      setStatus(statusJogo, "Vez do jogador X");
+      announce("Jogo local iniciado. Jogador X começa.");
+    } else if (modo === 'local-cpu') {
+      tituloJogo.textContent = "Contra o Computador";
+      setStatus(statusJogo, "Sua vez (você é X)");
+      announce("Jogo contra o computador. Você é X e começa.");
+    }
+
+    updateBoardUI();
+
+    // Se for CPU e CPU começa (O), faz a jogada inicial
+    if (modo === 'local-cpu' && currentPlayer === 'O') {
+      setTimeout(() => jogadaCPU(), 600);
+    }
+  }
+
+  btnModoLocal.addEventListener("click", () => iniciarJogoLocal('local-pvp'));
+  btnModoCpu.addEventListener("click", () => iniciarJogoLocal('local-cpu', cpuDifficulty));
+  btnModoOnline.addEventListener("click", () => {
+    showScreen("tela-login");
+  });
+
+  btnVoltarModo.addEventListener("click", () => {
+    if (gameMode === 'online' && currentGameId && socket) {
+      if (confirm("Sair da partida online?")) {
+        send({ type: "leave" });
+      } else {
+        return;
+      }
+    }
+    gameMode = null;
+    currentGameId = null;
+    mySymbol = null;
+    board = Array(9).fill("");
+    gameOver = false;
+    currentPlayer = 'X';
+    winningLine = [];
+    showScreen("tela-modo");
+  });
+
+  btnNovaPartidaLocal.addEventListener("click", () => {
+    board = Array(9).fill("");
+    gameOver = false;
+    currentPlayer = 'X';
+    winningLine = [];
+    updateBoardUI();
+    if (gameMode === 'local-pvp') {
+      setStatus(statusJogo, "Vez do jogador X");
+      announce("Nova partida. Jogador X começa.");
+    } else if (gameMode === 'local-cpu') {
+      setStatus(statusJogo, "Sua vez (você é X)");
+      announce("Nova partida. Você é X e começa.");
+    }
+    if (gameMode === 'local-cpu' && currentPlayer === 'O') {
+      setTimeout(() => jogadaCPU(), 600);
+    }
+  });
+
+  // ==================== IA (MINIMAX) ====================
+  function getAvailableMoves(b) {
+    return b.map((v, i) => v === "" ? i : null).filter(v => v !== null);
+  }
+
+  function minimax(b, depth, isMaximizing, alpha, beta, cpuSymbol) {
+    const humanSymbol = cpuSymbol === 'X' ? 'O' : 'X';
+    const result = checkWinner(b);
+    if (result) {
+      if (result.winner === cpuSymbol) return 10 - depth;
+      if (result.winner === humanSymbol) return depth - 10;
+      return 0;
+    }
+
+    const moves = getAvailableMoves(b);
+    if (moves.length === 0) return 0;
+
+    if (isMaximizing) {
+      let bestScore = -Infinity;
+      for (const move of moves) {
+        b[move] = cpuSymbol;
+        const score = minimax(b, depth + 1, false, alpha, beta, cpuSymbol);
+        b[move] = "";
+        bestScore = Math.max(bestScore, score);
+        alpha = Math.max(alpha, score);
+        if (beta <= alpha) break;
+      }
+      return bestScore;
+    } else {
+      let bestScore = Infinity;
+      for (const move of moves) {
+        b[move] = humanSymbol;
+        const score = minimax(b, depth + 1, true, alpha, beta, cpuSymbol);
+        b[move] = "";
+        bestScore = Math.min(bestScore, score);
+        beta = Math.min(beta, score);
+        if (beta <= alpha) break;
+      }
+      return bestScore;
+    }
+  }
+
+  function jogadaCPU() {
+    if (gameOver || gameMode !== 'local-cpu' || currentPlayer !== 'O') return;
+
+    const cpuSymbol = 'O';
+    const moves = getAvailableMoves(board);
+    if (moves.length === 0) return;
+
+    let chosenMove;
+
+    if (cpuDifficulty === 'facil') {
+      // Escolhe aleatório
+      chosenMove = moves[Math.floor(Math.random() * moves.length)];
+    } else if (cpuDifficulty === 'medio') {
+      // 50% chance de jogar aleatório, 50% minimax
+      if (Math.random() < 0.5) {
+        chosenMove = moves[Math.floor(Math.random() * moves.length)];
+      } else {
+        chosenMove = melhorJogadaMinimax(cpuSymbol);
+      }
+    } else {
+      // difÍcil: sempre minimax
+      chosenMove = melhorJogadaMinimax(cpuSymbol);
+    }
+
+    if (chosenMove !== null && chosenMove !== undefined) {
+      handleCellClickLocal(chosenMove);
+    }
+  }
+
+  function melhorJogadaMinimax(cpuSymbol) {
+    const moves = getAvailableMoves(board);
+    let bestScore = -Infinity;
+    let bestMove = moves[0];
+
+    for (const move of moves) {
+      board[move] = cpuSymbol;
+      const score = minimax(board, 0, false, -Infinity, Infinity, cpuSymbol);
+      board[move] = "";
+      if (score > bestScore) {
+        bestScore = score;
+        bestMove = move;
+      }
+    }
+    return bestMove;
+  }
+
+  // ==================== WEBSOCKET (ONLINE) ====================
   function connect() {
     socket = new WebSocket(WS_URL);
 
     socket.onopen = () => {
       console.log("WebSocket conectado");
       setStatus(lobbyStatus, "Conectado ao servidor");
-      // Enviar mensagens pendentes na fila
       while (sendQueue.length > 0) {
         const pending = sendQueue.shift();
         socket.send(JSON.stringify(pending));
@@ -155,22 +327,18 @@
     };
   }
 
-  // Fila de mensagens pendentes enquanto o socket não está aberto
   let sendQueue = [];
 
   function send(data) {
     if (socket && socket.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify(data));
-      // Enviar mensagens pendentes na fila
       while (sendQueue.length > 0) {
         const pending = sendQueue.shift();
         socket.send(JSON.stringify(pending));
       }
     } else {
-      // Enfileirar para enviar quando o socket abrir
       sendQueue.push(data);
       if (socket && socket.readyState !== WebSocket.OPEN && socket.readyState !== WebSocket.CONNECTING) {
-        // Socket fechou ou não existe, tentar reconectar
         connect();
       }
     }
@@ -183,7 +351,6 @@
       case "ok":
         loginMsg.textContent = data.message || "";
         loginMsg.style.color = "var(--primary)";
-        // Se o servidor retornou userId, é um login bem-sucedido
         if (data.userId) {
           userId = data.userId;
           userName = data.name || loginNome.value.trim();
@@ -193,7 +360,6 @@
           lobbyNome.textContent = userName;
           setStatus(lobbyStatus, "Conectado — carregando usuários...");
           showScreen("tela-lobby");
-          // Solicita lista de usuários online
           send({ type: "get_online" });
           announce(`Bem-vindo, ${userName}.`);
         }
@@ -216,17 +382,15 @@
         announce(`Convite recebido de ${data.from}.`);
         const aceitar = confirm(`${data.from} convida você para jogar da velha. Aceitar?`);
         send({ type: "invite_response", inviter: data.from, accept: aceitar, gameId: data.gameId });
-        if (!aceitar) {
-          pendingInvite = null;
-        }
+        if (!aceitar) pendingInvite = null;
         break;
 
       case "invite_accepted":
-        enterGame(data.gameId, data.you, data.opponent);
+        enterOnlineGame(data.gameId, data.you, data.opponent);
         break;
 
       case "game_start":
-        enterGame(data.gameId, data.you, data.opponent);
+        enterOnlineGame(data.gameId, data.you, data.opponent);
         break;
 
       case "move_made":
@@ -240,7 +404,7 @@
       case "opponent_left":
         announce("O oponente saiu da partida.");
         setStatus(statusJogo, "O oponente saiu.");
-        leaveGame();
+        leaveOnlineGame();
         break;
 
       default:
@@ -297,7 +461,7 @@
       div.className = "online-user";
       div.innerHTML = `
         <span>${u.name} (${u.status})</span>
-        <button type="button" class="btn btn-convidar btn-convidar" data-target="${u.name}">Convidar</button>
+        <button type="button" class="btn btn-convidar" data-target="${u.name}">Convidar</button>
       `;
       div.querySelector(".btn-convidar").addEventListener("click", () => {
         send({ type: "invite", target: u.name });
@@ -312,26 +476,31 @@
     userName = null;
     currentGameId = null;
     mySymbol = null;
-    showScreen("tela-login");
+    board = Array(9).fill("");
+    gameOver = false;
+    currentPlayer = 'X';
+    winningLine = [];
+    showScreen("tela-modo");
     loginNome.value = "";
     loginSenha.value = "";
     loginMsg.textContent = "";
   });
 
-  // ==================== PARTIDA ====================
-  function enterGame(gameId, symbol, opponent) {
+  // ==================== PARTIDA ONLINE ====================
+  function enterOnlineGame(gameId, symbol, opponent) {
+    gameMode = 'online';
     currentGameId = gameId;
     mySymbol = symbol;
     board = Array(9).fill("");
     gameOver = false;
     winningLine = [];
+    currentPlayer = 'X';
 
     showScreen("tela-jogo");
-    setStatus(statusJogo, `Sua vez: ${mySymbol === "X" ? "sua" : "aguardando " + opponent}`);
-    announce(`Partida iniciada. Você é ${mySymbol}. Oponente: ${opponent}.`);
+    tituloJogo.textContent = `Online vs ${opponent}`;
+    setStatus(statusJogo, mySymbol === "X" ? "Sua vez" : `Aguardando ${opponent}`);
+    announce(`Partida online iniciada. Você é ${mySymbol}. Oponente: ${opponent}.`);
     updateBoardUI();
-
-    // Se for O, aguarda o X jogar
   }
 
   function applyRemoteMove(position, player, boardState, turn, gameId) {
@@ -374,11 +543,13 @@
       vibrate(meWon ? [80, 50, 80, 50, 140] : [40, 40, 40]);
     }
 
-    currentGameId = null;
-    mySymbol = null;
+    if (gameMode === 'online') {
+      currentGameId = null;
+      mySymbol = null;
+    }
   }
 
-  function leaveGame() {
+  function leaveOnlineGame() {
     if (currentGameId && socket) {
       send({ type: "leave" });
     }
@@ -386,22 +557,20 @@
     mySymbol = null;
     board = Array(9).fill("");
     gameOver = false;
+    currentPlayer = 'X';
     winningLine = [];
     showScreen("tela-lobby");
   }
 
   btnSairPartida.addEventListener("click", () => {
-    if (currentGameId) {
-      if (confirm("Sair da partida atual?")) leaveGame();
+    if (gameMode === 'online') {
+      if (currentGameId) {
+        if (confirm("Sair da partida atual?")) leaveOnlineGame();
+      } else {
+        leaveOnlineGame();
+      }
     } else {
-      leaveGame();
-    }
-  });
-
-  btnDesistir.addEventListener("click", () => {
-    if (!currentGameId) return;
-    if (confirm("Desistir da partida?")) {
-      send({ type: "resign", gameId: currentGameId });
+      showScreen("tela-modo");
     }
   });
 
@@ -417,9 +586,6 @@
   }
 
   function updateBoardUI() {
-    const minhaVez = !gameOver && board.every((c, i) => c === "" || true) && (gameOver === false) && (currentGameId !== null);
-    // Determina se é a vez do jogador local baseado no turno do servidor
-    // O servidor envia o turno via move_made; aqui usamos gameOver para bloquear
     cells.forEach((cell, index) => {
       const value = board[index];
       cell.textContent = value;
@@ -452,12 +618,48 @@
       announce("Esta casa já está ocupada.");
       return;
     }
-    if (!currentGameId || !mySymbol) {
-      announce("Não há partida ativa.");
+
+    if (gameMode === 'online') {
+      if (!currentGameId || !mySymbol) {
+        announce("Não há partida ativa.");
+        return;
+      }
+      send({ type: "move", gameId: currentGameId, position: index, player: mySymbol });
+    } else {
+      handleCellClickLocal(index);
+    }
+  }
+
+  function handleCellClickLocal(index) {
+    if (gameOver) return;
+    if (board[index] !== "") return;
+
+    board[index] = currentPlayer;
+    const result = checkWinner(board);
+    gameOver = result !== null || board.every((c) => c !== "");
+    updateBoardUI();
+
+    if (gameOver) {
+      endGame(result ? result.winner : "draw", board);
       return;
     }
-    // Envia jogada ao servidor; o servidor valida se é a vez deste jogador
-    send({ type: "move", gameId: currentGameId, position: index, player: mySymbol });
+
+    // Troca de jogador
+    currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+
+    if (gameMode === 'local-pvp') {
+      setStatus(statusJogo, `Vez do jogador ${currentPlayer}`);
+      announce(`Vez do jogador ${currentPlayer}.`);
+    } else if (gameMode === 'local-cpu') {
+      if (currentPlayer === 'X') {
+        setStatus(statusJogo, "Sua vez (você é X)");
+        announce("Sua vez de jogar.");
+      } else {
+        setStatus(statusJogo, "Computador está pensando...");
+        announce("Computador está pensando...");
+        setTimeout(() => jogadaCPU(), 700);
+      }
+    }
   }
 
   cells.forEach((cell, index) => {
@@ -486,13 +688,20 @@
       });
       return `Linha ${r + 1}: ${items.join(", ")}.`;
     });
-    const header = gameOver ? statusJogo.textContent : `Vez de ${mySymbol === "X" ? "você (X)" : "oponente (O)"}.`;
-    announce(`${header} ${rows.join(" ")}`);
+    let vezTexto = "";
+    if (gameMode === 'local-pvp') {
+      vezTexto = `Vez do jogador ${currentPlayer}.`;
+    } else if (gameMode === 'local-cpu') {
+      vezTexto = currentPlayer === 'X' ? "Sua vez (você é X)." : "Vez do computador.";
+    } else if (gameMode === 'online') {
+      vezTexto = statusJogo.textContent;
+    }
+    announce(`${vezTexto} ${rows.join(" ")}`);
   });
 
   // ==================== INICIALIZAÇÃO ====================
   connect();
-  showScreen("tela-login");
+  showScreen("tela-modo");
 
   // Atalho global: L = ler tabuleiro (quando no jogo)
   document.addEventListener("keydown", (event) => {
