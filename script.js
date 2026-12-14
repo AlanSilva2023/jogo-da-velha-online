@@ -182,6 +182,9 @@
 
   function handleMessage(data) {
     const type = data.type;
+    // Debug visível: mostra qualquer mensagem recebida
+    loginMsg.textContent = "Recebido: " + type + " - " + (data.message || "");
+    loginMsg.style.color = "var(--primary)";
 
     switch (type) {
       case "ok":
