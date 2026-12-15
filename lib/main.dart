@@ -484,7 +484,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
         onTap: () => _jogarLocal(indice),
         child: Container(
           decoration: BoxDecoration(
-            color: selecionado ? const Color(0xFFFBBF24) : Colors.white,
+            color: selecionado ? Colors.black : Colors.white,
             border: Border.all(color: Colors.black, width: 4),
           ),
           child: Center(
@@ -519,7 +519,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
         onTap: podeJogar ? () => _jogarOnline(indice) : null,
         child: Container(
           decoration: BoxDecoration(
-            color: podeJogar ? Colors.purple.shade50 : Colors.white,
+            color: podeJogar ? Colors.black12 : Colors.white,
             border: Border.all(color: Colors.black, width: 4),
           ),
           child: Center(
