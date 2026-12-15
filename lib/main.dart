@@ -45,6 +45,8 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
   // ---------- Estado geral ----------
   _ModoJogo? _modo;
   int _dificuldadeCpu = 1; // 0=facil, 1=medio, 2=dificil
+  bool _mostrandoLogin = false;
+  bool _mostrandoLobby = false;
 
   // ---------- Estado jogo local ----------
   final List<bool?> _tabuleiro = List.filled(9, null);
@@ -344,7 +346,8 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
 
   void _abrirLobby() {
     setState(() {
-      _modo = null;
+      _mostrandoLogin = false;
+      _mostrandoLobby = true;
       _msgStatus = 'Lobby — usuários online';
     });
   }
@@ -361,6 +364,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _jogoOnlineAtivo = true;
       _vencedorOnline = null;
       _modo = null;
+      _mostrandoLobby = false;
       _msgStatus = 'Lobby';
     });
   }
@@ -434,8 +438,136 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
     });
   }
 
+  // ==================== SELEÇÃO DE DIFICULDADE CPU ====================
+
+  void _mostrarSelecaoDificuldade() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Dificuldade'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.sentiment_very_dissatisfied, color: Colors.green),
+              title: const Text('Fácil'),
+              subtitle: const Text('O computador joga aleatoriamente'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _iniciarJogoVsCpu(0);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.sentiment_neutral, color: Colors.orange),
+              title: const Text('Médio'),
+              subtitle: const Text('O computador joga meio a meio'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _iniciarJogoVsCpu(1);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.sentiment_very_satisfied, color: Colors.red),
+              title: const Text('Difícil'),
+              subtitle: const Text('O computador joga perfeitamente (Minimax)'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _iniciarJogoVsCpu(2);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _iniciarJogoVsCpu(int dificuldade) {
+    setState(() {
+      _dificuldadeCpu = dificuldade;
+      _modo = _ModoJogo.localCpu;
+      for (int i = 0; i < _tabuleiro.length; i++) {
+        _tabuleiro[i] = null;
+      }
+      _vezX = true;
+      _jogoAtivo = true;
+      _vencedor = null;
+    });
+  }
+
+  // ==================== IA COMPUTADOR (MINIMAX) ====================
+
+  int _avaliarTabuleiro(List<bool?> tab) {
+    for (final linha in _linhasVencedoras) {
+      final a = tab[linha[0]];
+      final b = tab[linha[1]];
+      final c = tab[linha[2]];
+      if (a != null && a == b && b == c) {
+        return a == false ? 10 : -10;
+      }
+    }
+    return 0;
+  }
+
+  bool _tabuleiroCheio(List<bool?> tab) {
+    return !tab.contains(null);
+  }
+
+  int _minimax(List<bool?> tab, int profundidade, bool maximizando, int alfa, int beta) {
+    int score = _avaliarTabuleiro(tab);
+    if (score == 10) return score - profundidade;
+    if (score == -10) return score + profundidade;
+    if (_tabuleiroCheio(tab)) return 0;
+
+    if (maximizando) {
+      int melhor = -999;
+      for (int i = 0; i < 9; i++) {
+        if (tab[i] == null) {
+          tab[i] = false;
+          int valor = _minimax(tab, profundidade + 1, false, alfa, beta);
+          tab[i] = null;
+          melhor = valor > melhor ? valor : melhor;
+          alfa = alfa > melhor ? alfa : melhor;
+          if (beta <= alfa) break;
+        }
+      }
+      return melhor;
+    } else {
+      int melhor = 999;
+      for (int i = 0; i < 9; i++) {
+        if (tab[i] == null) {
+          tab[i] = true;
+          int valor = _minimax(tab, profundidade + 1, true, alfa, beta);
+          tab[i] = null;
+          melhor = valor < melhor ? valor : melhor;
+          beta = beta < melhor ? beta : melhor;
+          if (beta <= alfa) break;
+        }
+      }
+      return melhor;
+    }
+  }
+
+  int _melhorJogadaMinimax() {
+    int melhorValor = -999;
+    int melhorMovimento = -1;
+    for (int i = 0; i < 9; i++) {
+      if (_tabuleiro[i] == null) {
+        _tabuleiro[i] = false;
+        int valor = _minimax(_tabuleiro, 0, false, -999, 999);
+        _tabuleiro[i] = null;
+        if (valor > melhorValor) {
+          melhorValor = valor;
+          melhorMovimento = i;
+        }
+      }
+    }
+    return melhorMovimento;
+  }
+
   void _jogadaCpu() {
     if (!_jogoAtivo) return;
+
     final vazias = _tabuleiro
         .asMap()
         .entries
@@ -443,9 +575,25 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
         .map((e) => e.key)
         .toList();
     if (vazias.isEmpty) return;
-    final aleatorio = vazias[DateTime.now().millisecondsSinceEpoch % vazias.length];
+
+    int indiceEscolhido;
+
+    if (_dificuldadeCpu == 0) {
+      indiceEscolhido = vazias[DateTime.now().millisecondsSinceEpoch % vazias.length];
+    } else if (_dificuldadeCpu == 1) {
+      if (DateTime.now().millisecondsSinceEpoch % 2 == 0) {
+        indiceEscolhido = vazias[DateTime.now().millisecondsSinceEpoch % vazias.length];
+      } else {
+        indiceEscolhido = _melhorJogadaMinimax();
+      }
+    } else {
+      indiceEscolhido = _melhorJogadaMinimax();
+    }
+
+    if (indiceEscolhido < 0 || indiceEscolhido > 8) return;
+
     setState(() {
-      _tabuleiro[aleatorio] = false; // O
+      _tabuleiro[indiceEscolhido] = false;
       _vezX = true;
       _checarResultadoLocal();
     });
@@ -572,11 +720,15 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
           ),
         ],
       ),
-      body: _modo == _ModoJogo.online
-          ? _telaJogoOnline()
-          : _modo == _ModoJogo.localPvP || _modo == _ModoJogo.localCpu
-              ? _telaJogoLocal()
-              : _telaPrincipal(),
+      body: _mostrandoLogin
+          ? _telaLogin()
+          : _mostrandoLobby
+              ? _telaLobby()
+              : _modo == _ModoJogo.online
+                  ? _telaJogoOnline()
+                  : _modo == _ModoJogo.localPvP || _modo == _ModoJogo.localCpu
+                      ? _telaJogoLocal()
+                      : _telaPrincipal(),
     );
   }
 
@@ -648,7 +800,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
                   width: double.infinity,
                   height: 56,
                   child: ElevatedButton.icon(
-                    onPressed: () => setState(() => _modo = _ModoJogo.localCpu),
+                    onPressed: _mostrarSelecaoDificuldade,
                     icon: const Icon(Icons.computer),
                     label: const Text('Contra o computador'),
                   ),
@@ -658,7 +810,9 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
                   width: double.infinity,
                   height: 56,
                   child: ElevatedButton.icon(
-                    onPressed: _conectado ? _telaLogin : null,
+                    onPressed: _conectado
+                        ? () => setState(() => _mostrandoLogin = true)
+                        : null,
                     icon: const Icon(Icons.lock_open),
                     label: const Text('Jogar online (precisa de conta)'),
                   ),
@@ -744,7 +898,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
                 ),
                 const SizedBox(height: 24),
                 TextButton.icon(
-                  onPressed: () => setState(() => _modo = null),
+                  onPressed: () => setState(() => _mostrandoLogin = false),
                   icon: const Icon(Icons.arrow_back),
                   label: const Text('Voltar'),
                 ),
@@ -847,7 +1001,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => setState(() => _modo = null),
+                        onPressed: () => setState(() => _mostrandoLobby = false),
                         icon: const Icon(Icons.arrow_back),
                         label: const Text('Voltar ao menu'),
                       ),
