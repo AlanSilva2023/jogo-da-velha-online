@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+
+import 'log_service.dart';
 
 // ==================== CONFIGURE AQUI ====================
 // Repositório GitHub onde os releases (com o APK) são publicados.
@@ -18,9 +21,9 @@ class UpdateService {
   }
 
   static Future<Map<String, dynamic>?> _checkGitHubRelease() async {
-    final url =
-        Uri.parse('https://api.github.com/repos/$_githubRepo/releases/latest');
+    final url = Uri.parse('https://api.github.com/repos/$_githubRepo/releases/latest');
     try {
+      await LogService.info('Verificando atualização no GitHub: $_githubRepo');
       final response = await http.get(
         url,
         headers: {'Accept': 'application/vnd.github+json'},
@@ -29,8 +32,12 @@ class UpdateService {
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
+      await LogService.erro(
+        'GitHub retornou status ${response.statusCode} ao verificar release',
+      );
       return null;
-    } catch (_) {
+    } catch (e, s) {
+      await LogService.erro('Erro ao consultar release do GitHub', e, s);
       return null;
     }
   }
@@ -60,10 +67,24 @@ class UpdateService {
     required BuildContext context,
     bool showUpToDate = true,
   }) async {
+    // Mostra que está verificando
+    _showStatusDialog(context, 'Verificando atualizações...', 'Aguarde...');
+
     final current = await _getCurrentVersion();
+    await LogService.info('Versão atual do app: $current');
+
     final release = await _checkGitHubRelease();
+
+    // Fecha o dialog de verificação
+    if (!context.mounted) return;
+    if (Navigator.of(context, rootNavigator: true).canPop()) {
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+
     if (release == null) {
       if (showUpToDate) {
+        await LogService.erro('Não foi possível consultar o GitHub para verificar atualizações.');
+        if (!context.mounted) return;
         _showInfoDialog(context, 'Atualização',
             'Não foi possível verificar atualizações agora. Tente novamente mais tarde.');
       }
@@ -75,6 +96,8 @@ class UpdateService {
 
     if (tagName == null || assets == null || assets.isEmpty) {
       if (showUpToDate) {
+        await LogService.erro('Release sem tag ou sem assets encontrados.');
+        if (!context.mounted) return;
         _showInfoDialog(context, 'Atualização',
             'Nenhum release com APK encontrado no GitHub.');
       }
@@ -82,6 +105,8 @@ class UpdateService {
     }
 
     final isNewer = await _isNewerVersion(tagName, current);
+    await LogService.info('Release remoto: $tagName | Versão atual: $current | É mais novo: $isNewer');
+
     if (!isNewer) {
       if (showUpToDate) {
         _showInfoDialog(context, 'Atualização',
@@ -102,6 +127,8 @@ class UpdateService {
 
     if (apkAsset == null) {
       if (showUpToDate) {
+        await LogService.erro('Nenhum asset .apk encontrado no release $tagName.');
+        if (!context.mounted) return;
         _showInfoDialog(context, 'Atualização',
             'Nenhum APK encontrado no release mais recente.');
       }
@@ -111,8 +138,14 @@ class UpdateService {
     final downloadUrl = apkAsset['browser_download_url'] as String?;
     final fileName = apkAsset['name'] as String?;
 
-    if (downloadUrl == null || fileName == null) return;
+    if (downloadUrl == null || fileName == null) {
+      await LogService.erro('URL de download ou nome do arquivo ausentes no release $tagName.');
+      if (!context.mounted) return;
+      _showInfoDialog(context, 'Atualização', 'Erro ao obter dados do APK para download.');
+      return;
+    }
 
+    await LogService.info('Nova versão disponível: $tagName. Iniciando download.');
     _promptUpdate(context, tagName, downloadUrl, fileName, current ?? 'desconhecida');
   }
 
@@ -161,6 +194,8 @@ class UpdateService {
     if (Platform.isAndroid) {
       final status = await Permission.storage.request();
       if (!status.isGranted) {
+        await LogService.erro('Permissão de armazenamento não concedida pelo usuário.');
+        if (!context.mounted) return;
         _showInfoDialog(context, 'Atualização',
             'Permissão de armazenamento não concedida. Não é possível atualizar.');
         return;
@@ -168,33 +203,72 @@ class UpdateService {
     }
 
     final dir = await getDownloadsDirectory();
-    final filePath = '${dir!.path}/$fileName';
-    final file = File(filePath);
-
-    try {
-      final request = await http.Client().send(
-        http.Request('GET', Uri.parse(url)),
-      );
-      final stream = request.stream;
-      final sink = file.openWrite();
-
-      await for (final bytes in stream) {
-        sink.add(bytes);
-      }
-      await sink.flush();
-      await sink.close();
-    } catch (_) {
-      _showInfoDialog(context, 'Atualização', 'Erro ao baixar o APK.');
+    if (dir == null) {
+      await LogService.erro('Não foi possível obter o diretório de downloads.');
+      if (!context.mounted) return;
+      _showInfoDialog(context, 'Atualização', 'Erro ao acessar pasta de downloads.');
       return;
     }
 
-    if (Platform.isAndroid) {
-      try {
-        await _installApk(filePath);
-      } catch (_) {
-        _showInfoDialog(context, 'Atualização',
-            'APK baixado em Downloads/$fileName. Abra o gerenciador de arquivos e toque nele para instalar.');
+    final filePath = '${dir.path}/$fileName';
+    final file = File(filePath);
+
+    try {
+      // Dialog de progresso
+      _showStatusDialog(context, 'Baixando atualização...', 'Iniciando...');
+
+      await LogService.info('Baixando APK: $url');
+
+      final client = http.Client();
+      final request = await client.send(http.Request('GET', Uri.parse(url)));
+      final contentLength = request.contentLength ?? 0;
+      final stream = request.stream;
+      final sink = file.openWrite();
+      int baixado = 0;
+
+      await for (final bytes in stream) {
+        sink.add(bytes);
+        baixado += bytes.length;
+        final progresso = contentLength > 0
+            ? (baixado / contentLength) * 100
+            : 0;
+        await LogService.info(
+            'Download: $baixado / $contentLength bytes (${progresso.toStringAsFixed(1)}%)');
       }
+
+      await sink.flush();
+      await sink.close();
+
+      await LogService.info('Download concluído: $filePath (${file.lengthSync()} bytes)');
+
+      // Fecha dialog de progresso e mostra instalando
+      if (!context.mounted) return;
+      if (Navigator.of(context, rootNavigator: true).canPop()) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+      _showStatusDialog(context, 'Instalando atualização...', 'Abrindo instalador do sistema...');
+
+      if (Platform.isAndroid) {
+        try {
+          await _installApk(filePath);
+          await LogService.info('Instalador do sistema iniciado para: $filePath');
+        } catch (e, s) {
+          await LogService.erro('Erro ao iniciar instalador do APK', e, s);
+          if (!context.mounted) return;
+          if (Navigator.of(context, rootNavigator: true).canPop()) {
+            Navigator.of(context, rootNavigator: true).pop();
+          }
+          _showInfoDialog(context, 'Atualização',
+              'APK baixado em Downloads/$fileName. Abra o gerenciador de arquivos e toque nele para instalar.');
+        }
+      }
+    } catch (e, s) {
+      await LogService.erro('Erro ao baixar o APK', e, s);
+      if (!context.mounted) return;
+      if (Navigator.of(context, rootNavigator: true).canPop()) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+      _showInfoDialog(context, 'Atualização', 'Erro ao baixar o APK. Verifique sua conexão e tente novamente.');
     }
   }
 
@@ -213,9 +287,31 @@ class UpdateService {
     ]);
   }
 
-  static void _showInfoDialog(BuildContext context, String title,
-      String message) {
+  /// Exibe um dialog de status (sem botões, só mensagem + loading).
+  static void _showStatusDialog(BuildContext context, String titulo, String mensagem) {
     showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(titulo),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(mensagem),
+              const SizedBox(height: 16),
+              const CircularProgressIndicator(),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// Exibe um dialog simples com OK.
+  static Future<void> _showInfoDialog(BuildContext context, String title,
+      String message) async {
+    return showDialog(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
