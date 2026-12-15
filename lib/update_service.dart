@@ -191,22 +191,12 @@ class UpdateService {
 
   static Future<void> _downloadAndInstall(
       BuildContext context, String url, String fileName) async {
-    if (Platform.isAndroid) {
-      final status = await Permission.storage.request();
-      if (!status.isGranted) {
-        await LogService.erro('Permissão de armazenamento não concedida pelo usuário.');
-        if (!context.mounted) return;
-        _showInfoDialog(context, 'Atualização',
-            'Permissão de armazenamento não concedida. Não é possível atualizar.');
-        return;
-      }
-    }
-
-    final dir = await getDownloadsDirectory();
+    // No Android moderno, usamos o diretório interno do app (não precisa de permissão de storage)
+    final dir = await getApplicationDocumentsDirectory();
     if (dir == null) {
-      await LogService.erro('Não foi possível obter o diretório de downloads.');
+      await LogService.erro('Não foi possível obter o diretório do aplicativo.');
       if (!context.mounted) return;
-      _showInfoDialog(context, 'Atualização', 'Erro ao acessar pasta de downloads.');
+      _showInfoDialog(context, 'Atualização', 'Erro ao acessar pasta do aplicativo.');
       return;
     }
 
@@ -259,7 +249,7 @@ class UpdateService {
             Navigator.of(context, rootNavigator: true).pop();
           }
           _showInfoDialog(context, 'Atualização',
-              'APK baixado em Downloads/$fileName. Abra o gerenciador de arquivos e toque nele para instalar.');
+              'APK baixado em ${filePath}. Abra o gerenciador de arquivos e toque nele para instalar.');
         }
       }
     } catch (e, s) {
