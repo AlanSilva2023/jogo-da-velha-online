@@ -242,6 +242,10 @@ class UpdateService {
         try {
           await _installApk(filePath);
           await LogService.info('Instalador do sistema iniciado para: $filePath');
+          if (!context.mounted) return;
+          if (Navigator.of(context, rootNavigator: true).canPop()) {
+            Navigator.of(context, rootNavigator: true).pop();
+          }
         } catch (e, s) {
           await LogService.erro('Erro ao iniciar instalador do APK', e, s);
           if (!context.mounted) return;
