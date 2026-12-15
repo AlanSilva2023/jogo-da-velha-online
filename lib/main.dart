@@ -397,6 +397,10 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _vezX = !_vezX;
       _checarResultadoLocal();
     });
+    // Se for modo contra o computador e o jogo ainda estiver ativo, a CPU joga
+    if (_modo == _ModoJogo.localCpu && _jogoAtivo && !_vezX) {
+      _jogadaCpu();
+    }
   }
 
   void _checarResultadoLocal() {
