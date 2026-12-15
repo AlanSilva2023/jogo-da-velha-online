@@ -814,9 +814,24 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
                   width: double.infinity,
                   height: 56,
                   child: ElevatedButton.icon(
-                    onPressed: _conectado
-                        ? () => setState(() => _mostrandoLogin = true)
-                        : null,
+                    onPressed: () {
+                      if (!_conectado && !_conectando) {
+                        setState(() {
+                          _msgStatus = 'Conectando ao servidor...';
+                        });
+                        _conectarWebSocket().then((_) {
+                          if (_conectado) {
+                            setState(() => _mostrandoLogin = true);
+                          } else {
+                            setState(() {
+                              _msgStatus = 'Não foi possível conectar ao servidor. Tente novamente.';
+                            });
+                          }
+                        });
+                      } else if (_conectado) {
+                        setState(() => _mostrandoLogin = true);
+                      }
+                    },
                     icon: const Icon(Icons.lock_open),
                     label: const Text('Jogar online (precisa de conta)'),
                   ),
