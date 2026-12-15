@@ -484,8 +484,8 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
         onTap: () => _jogarLocal(indice),
         child: Container(
           decoration: BoxDecoration(
-            color: selecionado ? const Color(0xFFFBBF24) : null,
-            border: Border.all(color: Colors.grey.shade300, width: 1),
+            color: selecionado ? const Color(0xFFFBBF24) : Colors.white,
+            border: Border.all(color: Colors.black, width: 4),
           ),
           child: Center(
             child: Text(
@@ -494,7 +494,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
                 fontSize: 36,
                 fontWeight: FontWeight.bold,
                 color: valor == null
-                    ? Colors.grey.shade400
+                    ? Colors.black54
                     : (valor ? const Color(0xFF6D28D9) : const Color(0xFFDC2626)),
               ),
             ),
@@ -519,8 +519,8 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
         onTap: podeJogar ? () => _jogarOnline(indice) : null,
         child: Container(
           decoration: BoxDecoration(
-            color: podeJogar ? Colors.purple.shade50 : null,
-            border: Border.all(color: Colors.grey.shade300, width: 1),
+            color: podeJogar ? Colors.purple.shade50 : Colors.white,
+            border: Border.all(color: Colors.black, width: 4),
           ),
           child: Center(
             child: Text(
@@ -529,7 +529,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
                 fontSize: 36,
                 fontWeight: FontWeight.bold,
                 color: valor == null
-                    ? Colors.grey.shade400
+                    ? Colors.black54
                     : (valor == 'X' ? const Color(0xFF6D28D9) : const Color(0xFFDC2626)),
               ),
             ),
