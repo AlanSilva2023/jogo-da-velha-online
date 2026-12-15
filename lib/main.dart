@@ -56,7 +56,6 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
   int _empates = 0;
   bool _jogoAtivo = true;
   String? _vencedor;
-  String? _resultadoLocal;
 
   static const List<List<int>> _linhasVencedoras = [
     [0, 1, 2],
@@ -394,60 +393,25 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
   void _jogarLocal(int indice) {
     if (!_jogoAtivo || _tabuleiro[indice] != null) return;
 
-    bool cpuDeveJogar = false;
-
+    // Marca a jogada (X = usuário, O = CPU)
     setState(() {
-      _tabuleiro[indice] = _vezX; // jogador X
-      _vezX = false; // passa vez para O (CPU)
-      _resultadoLocal = _avaliarResultadoLocal();
+      _tabuleiro[indice] = _vezX; // true = X (usuário), false = O (CPU)
+      _checarEResultadoLocal();
     });
 
     // Se for modo contra o computador e o jogo ainda estiver ativo, a CPU joga
-    if (_modo == _ModoJogo.localCpu && _resultadoLocal == null) {
-      cpuDeveJogar = true;
-    }
-
-    if (cpuDeveJogar) {
+    if (_modo == _ModoJogo.localCpu && _jogoAtivo && !_vezX) {
       // Pequeno atraso para o usuário ver sua jogada antes da CPU responder
       Future.delayed(const Duration(milliseconds: 600), () {
-        if (_jogoAtivo && _modo == _ModoJogo.localCpu) {
-          _jogadaCpu();
+        if (_jogoAtivo && _modo == _ModoJogo.localCpu && !_vezX) {
+          _cpuJogar();
         }
       });
     }
   }
 
-  String? _avaliarResultadoLocal() {
-    for (final linha in _linhasVencedoras) {
-      final a = _tabuleiro[linha[0]];
-      final b = _tabuleiro[linha[1]];
-      final c = _tabuleiro[linha[2]];
-      if (a != null && a == b && b == c) {
-        return a ? 'X' : 'O';
-      }
-    }
-    if (!_tabuleiro.contains(null)) {
-      return 'draw';
-    }
-    return null;
-  }
-
-  void _aplicarResultadoLocal(String? resultado) {
-    if (resultado == null) return;
-    _jogoAtivo = false;
-    _vencedor = resultado;
-    if (resultado == 'draw') {
-      _empates++;
-    } else if (resultado == 'X') {
-      _placarX++;
-    } else if (resultado == 'O') {
-      _placarO++;
-    }
-    setState(() {});
-  }
-
-  void _jogadaCpu() {
-    if (!_jogoAtivo) return;
+  void _cpuJogar() {
+    if (!_jogoAtivo || _modo != _ModoJogo.localCpu) return;
 
     final vazias = _tabuleiro
         .asMap()
@@ -476,13 +440,38 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
 
     if (indiceEscolhido < 0 || indiceEscolhido > 8) return;
 
-    setState(() {
-      _tabuleiro[indiceEscolhido] = false; // CPU joga O
-      _vezX = true; // passa vez de volta para o jogador X
-      _resultadoLocal = _avaliarResultadoLocal();
-    });
+    // CPU chama a mesma função do usuário (passando índice da jogada dela)
+    _jogarLocal(indiceEscolhido);
+  }
 
-    _aplicarResultadoLocal(_resultadoLocal);
+  String? _avaliarResultadoTabuleiro(List<bool?> tab) {
+    for (final linha in _linhasVencedoras) {
+      final a = tab[linha[0]];
+      final b = tab[linha[1]];
+      final c = tab[linha[2]];
+      if (a != null && a == b && b == c) {
+        return a ? 'X' : 'O';
+      }
+    }
+    if (!tab.contains(null)) {
+      return 'draw';
+    }
+    return null;
+  }
+
+  void _checarEResultadoLocal() {
+    final resultado = _avaliarResultadoTabuleiro(_tabuleiro);
+    if (resultado == null) return;
+
+    _jogoAtivo = false;
+    _vencedor = resultado;
+    if (resultado == 'draw') {
+      _empates++;
+    } else if (resultado == 'X') {
+      _placarX++;
+    } else if (resultado == 'O') {
+      _placarO++;
+    }
   }
 
   void _reiniciarLocal() {
@@ -493,7 +482,6 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _vezX = true;
       _jogoAtivo = true;
       _vencedor = null;
-      _resultadoLocal = null;
     });
   }
 
