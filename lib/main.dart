@@ -1,5 +1,15 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 import 'update_service.dart';
+import 'log_service.dart';
+
+// ==================== CONFIGURAÇÃO DA API ====================
+// WebSocket da API do jogo da velha na VPS (nginx reverse proxy na porta 4041)
+const String _wsUrl = 'ws://162.35.27.25:4041/ws';
+// ============================================================
 
 void main() {
   runApp(const JogoDaVelhaApp());
@@ -29,17 +39,22 @@ class JogoDaVelhaPage extends StatefulWidget {
   State<JogoDaVelhaPage> createState() => _JogoDaVelhaPageState();
 }
 
+enum _ModoJogo { localPvP, localCpu, online }
+
 class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
-  // 9 casas do tabuleiro: null = vazia, true = X, false = O
+  // ---------- Estado geral ----------
+  _ModoJogo? _modo;
+  int _dificuldadeCpu = 1; // 0=facil, 1=medio, 2=dificil
+
+  // ---------- Estado jogo local ----------
   final List<bool?> _tabuleiro = List.filled(9, null);
-  bool _vezX = true; // X começa
+  bool _vezX = true;
   int _placarX = 0;
   int _placarO = 0;
   int _empates = 0;
   bool _jogoAtivo = true;
   String? _vencedor;
 
-  // Linhas vencedoras (índices das casas)
   static const List<List<int>> _linhasVencedoras = [
     [0, 1, 2],
     [3, 4, 5],
@@ -51,36 +66,353 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
     [2, 4, 6],
   ];
 
-  void _jogar(int indice) {
-    if (!_jogoAtivo || _tabuleiro[indice] != null) return;
+  // ---------- Estado WebSocket / online ----------
+  WebSocketChannel? _channel;
+  StreamSubscription? _wsSubscription;
+  bool _conectando = false;
+  bool _conectado = false;
+  String _msgStatus = '';
+  String _erroWs = '';
 
+  String? _userId;
+  String? _userName;
+  String? _gameId;
+  String? _meuSimbolo; // 'X' ou 'O'
+  String? _oponente;
+  final List<String?> _tabuleiroOnline = List.filled(9, null);
+  bool _vezOnline = true;
+  bool _jogoOnlineAtivo = true;
+  String? _vencedorOnline;
+
+  // Lista de usuários online (lobby)
+  final List<Map<String, dynamic>> _usuariosOnline = [];
+  TextEditingController _loginNomeCtrl = TextEditingController();
+  TextEditingController _loginSenhaCtrl = TextEditingController();
+  TextEditingController _inviteNomeCtrl = TextEditingController();
+
+  bool _montado = false;
+
+  // ---------- Timer de reconexão ----------
+  Timer? _reconnectTimer;
+  int _tentativasReconexao = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _montado = true;
+    _conectarWebSocket();
+  }
+
+  @override
+  void dispose() {
+    _montado = false;
+    _reconnectTimer?.cancel();
+    _wsSubscription?.cancel();
+    _channel?.sink.close();
+    _loginNomeCtrl.dispose();
+    _loginSenhaCtrl.dispose();
+    _inviteNomeCtrl.dispose();
+    super.dispose();
+  }
+
+  // ==================== WEBSOCKET ====================
+
+  Future<void> _conectarWebSocket() async {
+    if (!_montado) return;
     setState(() {
-      _tabuleiro[indice] = _vezX;
-      _vezX = !_vezX;
-      _checarResultado();
+      _conectando = true;
+      _erroWs = '';
+      _msgStatus = 'Conectando ao servidor...';
+    });
+
+    try {
+      await LogService.info('Conectando WebSocket: $_wsUrl');
+      final channel = WebSocketChannel.connect(Uri.parse(_wsUrl));
+      _channel = channel;
+
+      _wsSubscription = channel.stream.listen(
+        (dynamic mensagem) => _tratarMensagemWs(mensagem),
+        onError: (erro, stackTrace) {
+          if (!_montado) return;
+          _erroWs = 'Erro de conexão WebSocket';
+          _msgStatus = 'Erro de conexão';
+          setState(() {});
+          LogService.erro('Erro WebSocket', erro, stackTrace);
+          _tentarReconectar();
+        },
+        onDone: () {
+          if (!_montado) return;
+          _conectado = false;
+          _msgStatus = 'Desconectado do servidor';
+          setState(() {});
+          LogService.info('WebSocket fechado pelo servidor');
+          _tentarReconectar();
+        },
+      );
+
+      if (!_montado) return;
+      setState(() {
+        _conectando = false;
+        _conectado = true;
+        _msgStatus = 'Conectado ao servidor';
+        _erroWs = '';
+        _tentativasReconexao = 0;
+      });
+      await LogService.info('WebSocket conectado com sucesso');
+    } catch (e, s) {
+      if (!_montado) return;
+      setState(() {
+        _conectando = false;
+        _erroWs = 'Não foi possível conectar ao servidor: $e';
+        _msgStatus = 'Erro de conexão';
+      });
+      await LogService.erro('Falha ao conectar WebSocket', e, s);
+      _tentarReconectar();
+    }
+  }
+
+  void _tentarReconectar() {
+    if (!_montado || _conectado) return;
+    if (_tentativasReconexao >= 10) {
+      setState(() {
+        _msgStatus = 'Servidor indisponível. Tente novamente mais tarde.';
+      });
+      return;
+    }
+    _tentativasReconexao++;
+    final delay = Duration(seconds: _tentativasReconexao.clamp(1, 10));
+    _reconnectTimer = Timer(delay, () {
+      if (!_montado) return;
+      setState(() {
+        _msgStatus = 'Reconectando... (tentativa $_tentativasReconexao)';
+      });
+      _conectarWebSocket();
     });
   }
 
-  void _checarResultado() {
+  void _enviarWs(Map<String, dynamic> dados) {
+    if (_channel?.sink != null && _conectado) {
+      _channel!.sink.add(jsonEncode(dados));
+    } else {
+      LogService.erro('Tentativa de enviar WebSocket sem conexão: ${dados['type']}');
+    }
+  }
+
+  void _tratarMensagemWs(dynamic mensagem) {
+    if (!_montado) return;
+    Map<String, dynamic> data;
+    try {
+      data = jsonDecode(mensagem.toString()) as Map<String, dynamic>;
+    } catch (_) {
+      return;
+    }
+
+    final tipo = data['type'] as String?;
+    LogService.info('WS recebido: tipo=$tipo');
+
+    setState(() {
+      switch (tipo) {
+        case 'ok':
+          _msgStatus = data['message'] ?? '';
+          if (data['userId'] != null) {
+            // Login bem-sucedido
+            _userId = data['userId'];
+            _userName = data['name'];
+            _msgStatus = 'Login realizado: $_userName';
+            _abrirLobby();
+            _enviarWs({'type': 'get_online'});
+          } else {
+            // Registro bem-sucedido
+            _msgStatus = data['message'] ?? 'Conta criada! Faça login.';
+            _loginSenhaCtrl.clear();
+          }
+          break;
+        case 'error':
+          _erroWs = data['message'] ?? 'Erro';
+          _msgStatus = 'Erro: $_erroWs';
+          LogService.erro('Erro do servidor: $_erroWs');
+          break;
+        case 'online':
+          final lista = data['users'] as List? ?? [];
+          _usuariosOnline.clear();
+          for (final u in lista) {
+            _usuariosOnline.add(Map<String, dynamic>.from(u));
+          }
+          break;
+        case 'invite_received':
+          _msgStatus = 'Convite de ${data['from']}';
+          _mostrarConvite(data['from'], data['gameId']);
+          break;
+        case 'invite_accepted':
+          _gameId = data['gameId'];
+          _meuSimbolo = data['you'];
+          _oponente = data['opponent'];
+          _iniciarPartidaOnline();
+          break;
+        case 'game_start':
+          _gameId = data['gameId'];
+          _meuSimbolo = data['you'];
+          _oponente = data['opponent'];
+          _iniciarPartidaOnline();
+          break;
+        case 'move_made':
+          if (data['gameId'] != _gameId) break;
+          final pos = data['position'] as int?;
+          final player = data['player'] as String?;
+          final board = data['board'] as List?;
+          final turn = data['turn'] as String?;
+          if (pos != null && board != null) {
+            _tabuleiroOnline.clear();
+            _tabuleiroOnline.addAll(List<String?>.from(board));
+            _vezOnline = turn == _meuSimbolo;
+            _checarFimOnline(data);
+          }
+          break;
+        case 'game_over':
+          if (data['gameId'] != _gameId) break;
+          _vencedorOnline = data['winner'];
+          _jogoOnlineAtivo = false;
+          final board = data['board'] as List?;
+          if (board != null) {
+            _tabuleiroOnline.clear();
+            _tabuleiroOnline.addAll(List<String?>.from(board));
+          }
+          setState(() {});
+          break;
+        case 'opponent_left':
+          _msgStatus = 'O oponente saiu da partida';
+          _jogoOnlineAtivo = false;
+          _gameId = null;
+          _meuSimbolo = null;
+          _oponente = null;
+          _tabuleiroOnline.fillRange(0, 9, null);
+          setState(() {});
+          break;
+        default:
+          break;
+      }
+    });
+  }
+
+  void _mostrarConvite(String from, String gameId) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Convite recebido'),
+        content: Text('$from convida você para jogar da velha. Aceitar?'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _enviarWs({
+                'type': 'invite_response',
+                'inviter': from,
+                'accept': false,
+                'gameId': gameId,
+              });
+            },
+            child: const Text('Recusar'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _enviarWs({
+                'type': 'invite_response',
+                'inviter': from,
+                'accept': true,
+                'gameId': gameId,
+              });
+            },
+            child: const Text('Aceitar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _iniciarPartidaOnline() {
+    _tabuleiroOnline.fillRange(0, 9, null);
+    _vezOnline = _meuSimbolo == 'X';
+    _jogoOnlineAtivo = true;
+    _vencedorOnline = null;
+    setState(() {
+      _modo = _ModoJogo.online;
+      _msgStatus = 'Partida vs $_oponente — Você é $_meuSimbolo';
+    });
+  }
+
+  void _abrirLobby() {
+    setState(() {
+      _modo = null;
+      _msgStatus = 'Lobby — usuários online';
+    });
+  }
+
+  void _sairDoJogoOnline() {
+    if (_gameId != null) {
+      _enviarWs({'type': 'leave'});
+    }
+    setState(() {
+      _gameId = null;
+      _meuSimbolo = null;
+      _oponente = null;
+      _tabuleiroOnline.fillRange(0, 9, null);
+      _jogoOnlineAtivo = true;
+      _vencedorOnline = null;
+      _modo = null;
+      _msgStatus = 'Lobby';
+    });
+  }
+
+  // ==================== LOGIN / REGISTRO ====================
+
+  void _fazerLogin(bool registrar) {
+    final nome = _loginNomeCtrl.text.trim();
+    final senha = _loginSenhaCtrl.text.trim();
+    if (nome.isEmpty || senha.isEmpty) {
+      setState(() {
+        _erroWs = 'Nome e senha são obrigatórios';
+      });
+      return;
+    }
+    _enviarWs({
+      'type': registrar ? 'register' : 'login',
+      'name': nome,
+      'password': senha,
+      'savePassword': true,
+    });
+  }
+
+  // ==================== JOGO LOCAL ====================
+
+  void _jogarLocal(int indice) {
+    if (!_jogoAtivo || _tabuleiro[indice] != null) return;
+    setState(() {
+      _tabuleiro[indice] = _vezX;
+      _vezX = !_vezX;
+      _checarResultadoLocal();
+    });
+  }
+
+  void _checarResultadoLocal() {
     for (final linha in _linhasVencedoras) {
       final a = _tabuleiro[linha[0]];
       final b = _tabuleiro[linha[1]];
       final c = _tabuleiro[linha[2]];
       if (a != null && a == b && b == c) {
-        _finalizarJogo(vencedor: a == true ? 'X' : 'O');
+        _finalizarJogoLocal(vencedor: a ? 'X' : 'O');
         return;
       }
     }
-
     if (!_tabuleiro.contains(null)) {
-      _finalizarJogo(empate: true);
+      _finalizarJogoLocal(empate: true);
     }
   }
 
-  void _finalizarJogo({String? vencedor, bool empate = false}) {
+  void _finalizarJogoLocal({String? vencedor, bool empate = false}) {
     _jogoAtivo = false;
     _vencedor = vencedor;
-
     if (empate) {
       _empates++;
     } else if (vencedor == 'X') {
@@ -88,9 +420,10 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
     } else if (vencedor == 'O') {
       _placarO++;
     }
+    setState(() {});
   }
 
-  void _reiniciar() {
+  void _reiniciarLocal() {
     setState(() {
       for (int i = 0; i < _tabuleiro.length; i++) {
         _tabuleiro[i] = null;
@@ -101,46 +434,126 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
     });
   }
 
-  Widget _celular(int indice) {
+  void _jogadaCpu() {
+    if (!_jogoAtivo) return;
+    final vazias = _tabuleiro
+        .asMap()
+        .entries
+        .where((e) => e.value == null)
+        .map((e) => e.key)
+        .toList();
+    if (vazias.isEmpty) return;
+    final aleatorio = vazias[DateTime.now().millisecondsSinceEpoch % vazias.length];
+    setState(() {
+      _tabuleiro[aleatorio] = false; // O
+      _vezX = true;
+      _checarResultadoLocal();
+    });
+  }
+
+  void _checarFimOnline(Map<String, dynamic> data) {
+    final winner = data['winner'] as String?;
+    if (winner != null) {
+      _vencedorOnline = winner;
+      _jogoOnlineAtivo = false;
+      setState(() {});
+    }
+  }
+
+  // ==================== WIDGETS ====================
+
+  String _labelCelula(int indice, {bool online = false}) {
+    final valor = online ? _tabuleiroOnline[indice] : _tabuleiro[indice];
+    if (valor == null) {
+      return 'Celula ${indice + 1}';
+    } else {
+      return 'Celula ${indice + 1}, $valor';
+    }
+  }
+
+  Widget _celularLocal(int indice) {
     final valor = _tabuleiro[indice];
     final selecionado = _vencedor != null &&
         _linhasVencedoras.any((l) => l.contains(indice) &&
             l.every((i) => _tabuleiro[i] == valor));
 
-    // Acessibilidade: anuncia o número da célula (1–9) para leitores de tela
-    final String label;
-    if (valor == null) {
-      label = 'Celula ${indice + 1}';
-    } else {
-      label = 'Celula ${indice + 1}, ${valor ? 'X' : 'O'}';
-    }
-
     return Semantics(
-      label: label,
+      label: _labelCelula(indice),
       button: true,
       child: GestureDetector(
-        onTap: () => _jogar(indice),
-      child: Container(
-        decoration: BoxDecoration(
-          color: selecionado ? const Color(0xFFFBBF24) : null,
-          border: Border.all(color: Colors.grey.shade300, width: 1),
-        ),
-        child: Center(
-          child: Text(
-            valor == null ? '' : (valor ? 'X' : 'O'),
-            style: TextStyle(
-              fontSize: 36,
-              fontWeight: FontWeight.bold,
-              color: valor == null
-                  ? Colors.grey.shade400
-                  : (valor ? const Color(0xFF6D28D9) : const Color(0xFFDC2626)),
+        onTap: () => _jogarLocal(indice),
+        child: Container(
+          decoration: BoxDecoration(
+            color: selecionado ? const Color(0xFFFBBF24) : null,
+            border: Border.all(color: Colors.grey.shade300, width: 1),
+          ),
+          child: Center(
+            child: Text(
+              valor == null ? '' : (valor ? 'X' : 'O'),
+              style: TextStyle(
+                fontSize: 36,
+                fontWeight: FontWeight.bold,
+                color: valor == null
+                    ? Colors.grey.shade400
+                    : (valor ? const Color(0xFF6D28D9) : const Color(0xFFDC2626)),
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
   }
+
+  Widget _celularOnline(int indice) {
+    final valor = _tabuleiroOnline[indice];
+    final podeJogar = _jogoOnlineAtivo &&
+        valor == null &&
+        _meuSimbolo != null &&
+        _vezOnline &&
+        _gameId != null;
+
+    return Semantics(
+      label: _labelCelula(indice, online: true),
+      button: true,
+      child: GestureDetector(
+        onTap: podeJogar ? () => _jogarOnline(indice) : null,
+        child: Container(
+          decoration: BoxDecoration(
+            color: podeJogar ? Colors.purple.shade50 : null,
+            border: Border.all(color: Colors.grey.shade300, width: 1),
+          ),
+          child: Center(
+            child: Text(
+              valor == null ? '' : valor,
+              style: TextStyle(
+                fontSize: 36,
+                fontWeight: FontWeight.bold,
+                color: valor == null
+                    ? Colors.grey.shade400
+                    : (valor == 'X' ? const Color(0xFF6D28D9) : const Color(0xFFDC2626)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _jogarOnline(int indice) {
+    if (_gameId == null || _meuSimbolo == null) return;
+    _enviarWs({
+      'type': 'move',
+      'gameId': _gameId,
+      'position': indice,
+      'player': _meuSimbolo,
+    });
+  }
+
+  void _convidarUsuario(String nomeAlvo) {
+    _enviarWs({'type': 'invite', 'target': nomeAlvo});
+  }
+
+  // ==================== BUILD ====================
 
   @override
   Widget build(BuildContext context) {
@@ -159,87 +572,489 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // Placar
-          Expanded(
-            flex: 1,
-            child: Card(
-              margin: const EdgeInsets.all(16),
-              child: Center(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      body: _modo == _ModoJogo.online ? _telaJogoOnline() : _telaPrincipal(),
+    );
+  }
+
+  Widget _telaPrincipal() {
+    return Column(
+      children: [
+        // Status / conexão
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          color: const Color(0xFF6D28D9).withValues(alpha: 0.1),
+          child: Center(
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    _placarItem('X', _placarX, const Color(0xFF6D28D9)),
-                    _placarItem('Empates', _empates, Colors.grey),
-                    _placarItem('O', _placarO, const Color(0xFFDC2626)),
+                    Icon(
+                      _conectado ? Icons.wifi : Icons.wifi_off,
+                      color: _conectado ? Colors.green : Colors.red,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      _conectado
+                          ? 'Conectado ao servidor'
+                          : (_conectando ? 'Conectando...' : 'Desconectado'),
+                      style: const TextStyle(fontSize: 12),
+                    ),
                   ],
                 ),
-              ),
-            ),
-          ),
-
-          // Tabuleiro
-          Expanded(
-            flex: 2,
-            child: Center(
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: GridView.builder(
-                  padding: const EdgeInsets.all(24),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    childAspectRatio: 1,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
+                if (_erroWs.isNotEmpty)
+                  Text(
+                    _erroWs,
+                    style: const TextStyle(color: Colors.red, fontSize: 12),
                   ),
-                  itemCount: 9,
-                  itemBuilder: (_, i) => _celular(i),
-                ),
-              ),
+                if (_msgStatus.isNotEmpty)
+                  Text(
+                    _msgStatus,
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+              ],
             ),
           ),
+        ),
 
-          // Status / vez
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            color: const Color(0xFF6D28D9).withValues(alpha: 0.08),
-            child: Center(
-              child: Text(
-                !_jogoAtivo
-                    ? (_vencedor == null
-                        ? 'Empate!'
-                        : 'Jogador $_vencedor venceu!')
-                    : 'Vez do jogador ${_vezX ? 'X' : 'O'}',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF6D28D9),
+        // Tela de modo
+        Expanded(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Escolha o modo de jogo',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
-              ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton.icon(
+                    onPressed: () => setState(() => _modo = _ModoJogo.localPvP),
+                    icon: const Icon(Icons.people),
+                    label: const Text('2 jogadores (mesmo aparelho)'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton.icon(
+                    onPressed: () => setState(() => _modo = _ModoJogo.localCpu),
+                    icon: const Icon(Icons.computer),
+                    label: const Text('Contra o computador'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton.icon(
+                    onPressed: _conectado ? _telaLogin : null,
+                    icon: const Icon(Icons.lock_open),
+                    label: const Text('Jogar online (precisa de conta)'),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                if (_userName != null)
+                  TextButton.icon(
+                    onPressed: _sairDoJogoOnline,
+                    icon: const Icon(Icons.logout),
+                    label: Text('Sair da conta ($_userName)'),
+                  ),
+              ],
             ),
           ),
+        ),
+      ],
+    );
+  }
 
-          // Botão reiniciar
-          Padding(
+  // ---------- Tela login / registro ----------
+  Widget _telaLogin() {
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          color: const Color(0xFF6D28D9).withValues(alpha: 0.1),
+          child: Center(
+            child: Text(
+              _msgStatus.isNotEmpty ? _msgStatus : 'Entrar ou criar conta',
+              style: const TextStyle(fontSize: 14),
+            ),
+          ),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Jogo da Velha Online',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                const Text('Entre ou crie sua conta para jogar contra outras pessoas'),
+                const SizedBox(height: 24),
+                TextField(
+                  controller: _loginNomeCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nome de usuário',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _loginSenhaCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Senha',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _fazerLogin(false),
+                    icon: const Icon(Icons.login),
+                    label: const Text('Entrar'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _fazerLogin(true),
+                    icon: const Icon(Icons.person_add),
+                    label: const Text('Criar conta'),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                TextButton.icon(
+                  onPressed: () => setState(() => _modo = null),
+                  icon: const Icon(Icons.arrow_back),
+                  label: const Text('Voltar'),
+                ),
+                if (_erroWs.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Text(_erroWs, style: const TextStyle(color: Colors.red)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------- Tela lobby ----------
+  Widget _telaLobby() {
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          color: const Color(0xFF6D28D9).withValues(alpha: 0.1),
+          child: Center(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text('Usuário: ',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                Text(_userName ?? ''),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: Padding(
             padding: const EdgeInsets.all(16),
-            child: SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: _reiniciar,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Jogar novamente'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF6D28D9),
-                  foregroundColor: Colors.white,
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _inviteNomeCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Nome do usuário para convidar',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton.icon(
+                      onPressed: _inviteNomeCtrl.text.isEmpty || !_conectado
+                          ? null
+                          : () => _convidarUsuario(_inviteNomeCtrl.text.trim()),
+                      icon: const Icon(Icons.send),
+                      label: const Text('Convidar'),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: _usuariosOnline.isEmpty
+                      ? const Center(
+                          child: Text('Nenhum outro usuário online no momento.'))
+                      : ListView.builder(
+                          itemCount: _usuariosOnline.length,
+                          itemBuilder: (_, i) {
+                            final u = _usuariosOnline[i];
+                            final nome = u['name'] ?? '';
+                            final status = u['status'] ?? '';
+                            final ehEu = nome == _userName;
+                            return ListTile(
+                              leading: CircleAvatar(
+                                child: Text(ehEu ? 'EU' : nome.isNotEmpty ? nome[0].toUpperCase() : '?'),
+                              ),
+                              title: Text(nome),
+                              subtitle: Text(status),
+                              trailing: ehEu || !_conectado
+                                  ? null
+                                  : ElevatedButton(
+                                      onPressed: () => _convidarUsuario(nome),
+                                      child: const Text('Convidar'),
+                                    ),
+                            );
+                          },
+                        ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () => _enviarWs({'type': 'get_online'}),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Atualizar lista'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => setState(() => _modo = null),
+                        icon: const Icon(Icons.arrow_back),
+                        label: const Text('Voltar ao menu'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------- Tela jogo online ----------
+  Widget _telaJogoOnline() {
+    return Column(
+      children: [
+        // Placar online
+        Expanded(
+          flex: 1,
+          child: Card(
+            margin: const EdgeInsets.all(16),
+            child: Center(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _placarItemOnline('Você', _meuSimbolo ?? '?',
+                      _meuSimbolo == 'X' ? const Color(0xFF6D28D9) : Colors.grey),
+                  _placarItemOnline('Oponente', _oponente ?? '?',
+                      _oponente == 'X' ? const Color(0xFF6D28D9) : const Color(0xFFDC2626)),
+                  if (_vencedorOnline != null)
+                    Text(_vencedorOnline == 'draw'
+                        ? 'Empate'
+                        : 'Vencedor: $_vencedorOnline',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                ],
               ),
             ),
           ),
-        ],
-      ),
+        ),
+
+        // Tabuleiro online
+        Expanded(
+          flex: 2,
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: GridView.builder(
+                padding: const EdgeInsets.all(24),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  childAspectRatio: 1,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                ),
+                itemCount: 9,
+                itemBuilder: (_, i) => _celularOnline(i),
+              ),
+            ),
+          ),
+        ),
+
+        // Status vez
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          color: const Color(0xFF6D28D9).withValues(alpha: 0.08),
+          child: Center(
+            child: Text(
+              !_jogoOnlineAtivo
+                  ? (_vencedorOnline == null
+                      ? 'Empate!'
+                      : 'Jogador $_vencedorOnline venceu!')
+                  : _vezOnline
+                      ? 'Sua vez ($_meuSimbolo)'
+                      : 'Vez do oponente ($_oponente)',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+
+        // Botões
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _gameId != null ? _sairDoJogoOnline : null,
+                  icon: const Icon(Icons.logout),
+                  label: const Text('Sair da partida'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => _reiniciarOnline(),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Nova partida'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _reiniciarOnline() {
+    if (_gameId == null) return;
+    setState(() {
+      _tabuleiroOnline.fillRange(0, 9, null);
+      _vezOnline = _meuSimbolo == 'X';
+      _jogoOnlineAtivo = true;
+      _vencedorOnline = null;
+    });
+  }
+
+  Widget _placarItemOnline(String label, String valor, Color cor) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: TextStyle(fontSize: 14, color: cor)),
+        Text(valor, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+      ],
+    );
+  }
+
+  // ---------- Tela jogo local ----------
+  Widget _telaJogoLocal() {
+    return Column(
+      children: [
+        // Placar
+        Expanded(
+          flex: 1,
+          child: Card(
+            margin: const EdgeInsets.all(16),
+            child: Center(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _placarItem('X', _placarX, const Color(0xFF6D28D9)),
+                  _placarItem('Empates', _empates, Colors.grey),
+                  _placarItem('O', _placarO, const Color(0xFFDC2626)),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        // Tabuleiro
+        Expanded(
+          flex: 2,
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: GridView.builder(
+                padding: const EdgeInsets.all(24),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  childAspectRatio: 1,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                ),
+                itemCount: 9,
+                itemBuilder: (_, i) => _celularLocal(i),
+              ),
+            ),
+          ),
+        ),
+
+        // Status / vez
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          color: const Color(0xFF6D28D9).withValues(alpha: 0.08),
+          child: Center(
+            child: Text(
+              !_jogoAtivo
+                  ? (_vencedor == null
+                      ? 'Empate!'
+                      : 'Jogador $_vencedor venceu!')
+                  : 'Vez do jogador ${_vezX ? 'X' : 'O'}',
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF6D28D9),
+              ),
+            ),
+          ),
+        ),
+
+        // Botão reiniciar
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton.icon(
+              onPressed: _reiniciarLocal,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Jogar novamente'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF6D28D9),
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
