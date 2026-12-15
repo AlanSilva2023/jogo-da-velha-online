@@ -3,6 +3,19 @@
     console.log("Script do jogo da velha carregado");
     debugWS("Script carregado, conectando...");
 
+    // Handler global de erro para capturar e exibir no debug-ws
+    window.onerror = function (msg, url, line, col, error) {
+      const debug = document.getElementById('debug-ws');
+      if (debug) {
+        debug.textContent = "ERRO JS: " + msg + " (linha " + line + ":" + col + ")";
+        if (error && error.stack) {
+          debug.textContent += "\n" + error.stack.substring(0, 500);
+        }
+      }
+      console.error("ERRO JS capturado:", msg, error);
+      return true;
+    };
+
   // ==================== CONFIGURAÇÃO ====================
   // Detecta se a página está em HTTPS para usar WebSocket seguro (wss://)
   const isHttps = window.location.protocol === 'https:';
