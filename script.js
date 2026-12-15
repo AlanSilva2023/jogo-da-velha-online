@@ -79,6 +79,15 @@
   const urgentAnnouncer = document.getElementById("anunciador-urgente");
   const politeAnnouncer = document.getElementById("anunciador-educado");
 
+  // Helper seguro para addEventListener: evita erro "Cannot read properties of null"
+  function safeAddListener(el, event, callback) {
+    if (el && typeof el.addEventListener === "function") {
+      el.addEventListener(event, callback);
+    } else {
+      console.warn("Elemento não encontrado para addEventListener:", event);
+    }
+  }
+
   // ==================== ÁUDIO / VIBRAÇÃO ====================
   function announce(message, priority = "assertive") {
     const target = priority === "assertive" ? urgentAnnouncer : politeAnnouncer;
@@ -180,13 +189,13 @@
     }
   }
 
-  btnModoLocal.addEventListener("click", () => iniciarJogoLocal('local-pvp'));
-  btnModoCpu.addEventListener("click", () => iniciarJogoLocal('local-cpu', cpuDifficulty));
-  btnModoOnline.addEventListener("click", () => {
+  safeAddListener(btnModoLocal, "click", () => iniciarJogoLocal('local-pvp'));
+  safeAddListener(btnModoCpu, "click", () => iniciarJogoLocal('local-cpu', cpuDifficulty));
+  safeAddListener(btnModoOnline, "click", () => {
     showScreen("tela-login");
   });
 
-  btnVoltarModo.addEventListener("click", () => {
+  safeAddListener(btnVoltarModo, "click", () => {
     if (gameMode === 'online' && currentGameId && socket) {
       if (confirm("Sair da partida online?")) {
         send({ type: "leave" });
@@ -204,7 +213,7 @@
     showScreen("tela-modo");
   });
 
-  btnNovaPartidaLocal.addEventListener("click", () => {
+  safeAddListener(btnNovaPartidaLocal, "click", () => {
     board = Array(9).fill("");
     gameOver = false;
     currentPlayer = 'X';
@@ -501,8 +510,8 @@
     send({ type: register ? "register" : "login", name: nome, password: senha, savePassword });
   }
 
-  btnLogin.addEventListener("click", () => doLogin(false));
-  btnRegister.addEventListener("click", () => {
+  safeAddListener(btnLogin, "click", () => doLogin(false));
+  safeAddListener(btnRegister, "click", () => {
     const nome = loginNome.value.trim();
     const senha = loginSenha.value.trim();
     if (!nome || !senha) {
@@ -518,7 +527,7 @@
     doLogin(true, salvar);
   });
 
-  loginSenha.addEventListener("keydown", (e) => {
+  safeAddListener(loginSenha, "keydown", (e) => {
     if (e.key === "Enter") doLogin(false, true);
   });
 
@@ -540,14 +549,15 @@
         <span>${u.name} (${u.status})</span>
         <button type="button" class="btn btn-convidar" data-target="${u.name}">Convidar</button>
       `;
-      div.querySelector(".btn-convidar").addEventListener("click", () => {
+      const btnConvidar = div.querySelector(".btn-convidar");
+      safeAddListener(btnConvidar, "click", () => {
         send({ type: "invite", target: u.name });
       });
       listaOnline.appendChild(div);
     }
   }
 
-  btnLogout.addEventListener("click", () => {
+  safeAddListener(btnLogout, "click", () => {
     if (socket) socket.close();
     userId = null;
     userName = null;
@@ -659,7 +669,7 @@
     showScreen("tela-lobby");
   }
 
-  btnSairPartida.addEventListener("click", () => {
+  safeAddListener(btnSairPartida, "click", () => {
     if (gameMode === 'online') {
       if (currentGameId) {
         if (confirm("Sair da partida atual?")) leaveOnlineGame();
@@ -673,7 +683,7 @@
   });
 
   // ==================== MODAL DE FIM DE PARTIDA ====================
-  btnJogarNovamente.addEventListener("click", () => {
+  safeAddListener(btnJogarNovamente, "click", () => {
     modalFim.style.display = "none";
     board = Array(9).fill("");
     gameOver = false;
@@ -692,7 +702,7 @@
     }
   });
 
-  btnVoltarModoModal.addEventListener("click", () => {
+  safeAddListener(btnVoltarModoModal, "click", () => {
     modalFim.style.display = "none";
     document.body.classList.remove('modo-jogo');
     gameMode = null;
@@ -833,9 +843,9 @@
   }
 
   cells.forEach((cell, index) => {
-    cell.addEventListener("click", () => handleCellClick(index));
+    safeAddListener(cell, "click", () => handleCellClick(index));
 
-    cell.addEventListener("keydown", (event) => {
+    safeAddListener(cell, "keydown", (event) => {
       // Enter / Espaço marca a casa focada
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
@@ -884,7 +894,7 @@
     });
   });
 
-  btnLerTabuleiro.addEventListener("click", () => {
+  safeAddListener(btnLerTabuleiro, "click", () => {
     const rows = [0, 1, 2].map((r) => {
       const items = [0, 1, 2].map((c) => {
         const val = board[r * 3 + c];
@@ -908,7 +918,7 @@
   showScreen("tela-modo");
 
   // Atalho global: L = ler tabuleiro (quando no jogo)
-  document.addEventListener("keydown", (event) => {
+  safeAddListener(document, "keydown", (event) => {
     if (event.target.tagName === "INPUT" || event.target.tagName === "SELECT") return;
     if (event.key === "l" || event.key === "L") {
       if (telaJogo.classList.contains("active")) {
