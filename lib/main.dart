@@ -392,18 +392,17 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
 
   void _jogarLocal(int indice) {
     if (!_jogoAtivo || _tabuleiro[indice] != null) return;
+    bool chamarCpu = false;
     setState(() {
       _tabuleiro[indice] = _vezX;
       _vezX = !_vezX;
       _checarResultadoLocal();
+      if (_modo == _ModoJogo.localCpu && _jogoAtivo && !_vezX) {
+        chamarCpu = true;
+      }
     });
-    // Se for modo contra o computador e o jogo ainda estiver ativo, a CPU joga
-    if (_modo == _ModoJogo.localCpu && _jogoAtivo && !_vezX) {
-      Future.delayed(Duration.zero, () {
-        if (_jogoAtivo && !_vezX && _modo == _ModoJogo.localCpu) {
-          _jogadaCpu();
-        }
-      });
+    if (chamarCpu) {
+      _jogadaCpu();
     }
   }
 
