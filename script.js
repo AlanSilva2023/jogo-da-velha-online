@@ -728,11 +728,36 @@
       cell.classList.toggle("winning-cell", winningLine.includes(index));
     });
 
-    // Foco automático na primeira célula vazia para navegação por teclado
-    const primeiraCelulaVazia = document.querySelector('.cell:not([aria-disabled="true"])');
-    if (primeiraCelulaVazia && document.activeElement !== primeiraCelulaVazia) {
-      primeiraCelulaVazia.focus();
+    // Roving tabindex: apenas uma célula vazia/interativa fica no tab order (WAI-ARIA grid)
+    const active = document.activeElement;
+    let activeIndex = null;
+    if (cells.includes(active)) {
+      const idx = Number(active.dataset.index);
+      if (board[idx] === "" && !gameOver) {
+        activeIndex = idx;
+      }
     }
+    if (activeIndex === null) {
+      const primeiraVazia = document.querySelector('.cell:not([aria-disabled="true"])');
+      if (primeiraVazia) activeIndex = Number(primeiraVazia.dataset.index);
+      else activeIndex = 0;
+    }
+    setRovingTabindex(activeIndex);
+
+    // Foco automático na primeira célula vazia quando nenhuma célula está focada
+    if (!cells.includes(document.activeElement)) {
+      const alvo = cells[activeIndex];
+      if (alvo) {
+        alvo.focus();
+        alvo.scrollIntoView({ behavior: "instant", block: "center" });
+      }
+    }
+  }
+
+  function setRovingTabindex(indexAtivo) {
+    cells.forEach((cell, index) => {
+      cell.tabIndex = index === indexAtivo ? 0 : -1;
+    });
   }
 
   function checkWinner(b) {
@@ -809,32 +834,52 @@
 
   cells.forEach((cell, index) => {
     cell.addEventListener("click", () => handleCellClick(index));
-    cell.addEventListener("keydown", (event) => {
-      const row = Math.floor(index / 3);
-      const col = index % 3;
-      let targetIndex = null;
 
-      switch (event.key) {
-        case "ArrowRight":
-          if (col < 2) targetIndex = row * 3 + (col + 1);
-          break;
-        case "ArrowLeft":
-          if (col > 0) targetIndex = row * 3 + (col - 1);
-          break;
-        case "ArrowDown":
-          if (row < 2) targetIndex = (row + 1) * 3 + col;
-          break;
-        case "ArrowUp":
-          if (row > 0) targetIndex = (row - 1) * 3 + col;
-          break;
-        default:
-          return;
+    cell.addEventListener("keydown", (event) => {
+      // Enter / Espaço marca a casa focada
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        handleCellClick(index);
+        return;
       }
 
-      if (targetIndex !== null) {
-        event.preventDefault();
-        cells[targetIndex].focus();
-        cells[targetIndex].scrollIntoView({ behavior: "smooth", block: "center" });
+      if (!cells.includes(document.activeElement)) return;
+      const startIndex = Number(document.activeElement.dataset.index);
+      const startRow = Math.floor(startIndex / 3);
+      const startCol = startIndex % 3;
+
+      let dRow = 0, dCol = 0;
+      switch (event.key) {
+        case "ArrowRight": dCol = 1; break;
+        case "ArrowLeft": dCol = -1; break;
+        case "ArrowDown": dRow = 1; break;
+        case "ArrowUp": dRow = -1; break;
+        default: return;
+      }
+      event.preventDefault();
+
+      // Anda na direção dada, pulando casas ocupadas, respeitando bordas (sem wrap)
+      let moved = false;
+      for (let step = 1; step <= 3; step++) {
+        const nr = startRow + dRow * step;
+        const nc = startCol + dCol * step;
+        if (nr < 0 || nr > 2 || nc < 0 || nc > 2) break;
+        const targetIndex = nr * 3 + nc;
+        if (board[targetIndex] === "" && !gameOver) {
+          cells[targetIndex].focus();
+          cells[targetIndex].scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+          moved = true;
+          break;
+        }
+      }
+
+      // Nenhuma casa vazia nessa direção; tenta qualquer casa vazia restante
+      if (!moved) {
+        const primeiraVazia = document.querySelector('.cell:not([aria-disabled="true"])');
+        if (primeiraVazia && primeiraVazia !== document.activeElement) {
+          primeiraVazia.focus();
+          primeiraVazia.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+        }
       }
     });
   });
