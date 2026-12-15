@@ -56,6 +56,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
   int _empates = 0;
   bool _jogoAtivo = true;
   String? _vencedor;
+  String? _resultadoLocal;
 
   static const List<List<int>> _linhasVencedoras = [
     [0, 1, 2],
@@ -392,46 +393,96 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
 
   void _jogarLocal(int indice) {
     if (!_jogoAtivo || _tabuleiro[indice] != null) return;
-    bool chamarCpu = false;
+
+    bool cpuDeveJogar = false;
+
     setState(() {
-      _tabuleiro[indice] = _vezX;
-      _vezX = !_vezX;
-      _checarResultadoLocal();
-      if (_modo == _ModoJogo.localCpu && _jogoAtivo && !_vezX) {
-        chamarCpu = true;
-      }
+      _tabuleiro[indice] = _vezX; // jogador X
+      _vezX = false; // passa vez para O (CPU)
+      _resultadoLocal = _avaliarResultadoLocal();
     });
-    if (chamarCpu) {
-      _jogadaCpu();
+
+    // Se for modo contra o computador e o jogo ainda estiver ativo, a CPU joga
+    if (_modo == _ModoJogo.localCpu && _resultadoLocal == null) {
+      cpuDeveJogar = true;
+    }
+
+    if (cpuDeveJogar) {
+      // Pequeno atraso para o usuário ver sua jogada antes da CPU responder
+      Future.delayed(const Duration(milliseconds: 600), () {
+        if (_jogoAtivo && _modo == _ModoJogo.localCpu) {
+          _jogadaCpu();
+        }
+      });
     }
   }
 
-  void _checarResultadoLocal() {
+  String? _avaliarResultadoLocal() {
     for (final linha in _linhasVencedoras) {
       final a = _tabuleiro[linha[0]];
       final b = _tabuleiro[linha[1]];
       final c = _tabuleiro[linha[2]];
       if (a != null && a == b && b == c) {
-        _finalizarJogoLocal(vencedor: a ? 'X' : 'O');
-        return;
+        return a ? 'X' : 'O';
       }
     }
     if (!_tabuleiro.contains(null)) {
-      _finalizarJogoLocal(empate: true);
+      return 'draw';
     }
+    return null;
   }
 
-  void _finalizarJogoLocal({String? vencedor, bool empate = false}) {
+  void _aplicarResultadoLocal(String? resultado) {
+    if (resultado == null) return;
     _jogoAtivo = false;
-    _vencedor = vencedor;
-    if (empate) {
+    _vencedor = resultado;
+    if (resultado == 'draw') {
       _empates++;
-    } else if (vencedor == 'X') {
+    } else if (resultado == 'X') {
       _placarX++;
-    } else if (vencedor == 'O') {
+    } else if (resultado == 'O') {
       _placarO++;
     }
     setState(() {});
+  }
+
+  void _jogadaCpu() {
+    if (!_jogoAtivo) return;
+
+    final vazias = _tabuleiro
+        .asMap()
+        .entries
+        .where((e) => e.value == null)
+        .map((e) => e.key)
+        .toList();
+    if (vazias.isEmpty) return;
+
+    int indiceEscolhido;
+
+    if (_dificuldadeCpu == 0) {
+      // Fácil: sempre aleatório
+      indiceEscolhido = vazias[DateTime.now().millisecondsSinceEpoch % vazias.length];
+    } else if (_dificuldadeCpu == 1) {
+      // Médio: 50% aleatório, 50% Minimax
+      if (DateTime.now().millisecondsSinceEpoch % 2 == 0) {
+        indiceEscolhido = vazias[DateTime.now().millisecondsSinceEpoch % vazias.length];
+      } else {
+        indiceEscolhido = _melhorJogadaMinimax();
+      }
+    } else {
+      // Difícil: sempre Minimax
+      indiceEscolhido = _melhorJogadaMinimax();
+    }
+
+    if (indiceEscolhido < 0 || indiceEscolhido > 8) return;
+
+    setState(() {
+      _tabuleiro[indiceEscolhido] = false; // CPU joga O
+      _vezX = true; // passa vez de volta para o jogador X
+      _resultadoLocal = _avaliarResultadoLocal();
+    });
+
+    _aplicarResultadoLocal(_resultadoLocal);
   }
 
   void _reiniciarLocal() {
@@ -442,6 +493,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _vezX = true;
       _jogoAtivo = true;
       _vencedor = null;
+      _resultadoLocal = null;
     });
   }
 
@@ -572,39 +624,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
     return melhorMovimento;
   }
 
-  void _jogadaCpu() {
-    if (!_jogoAtivo) return;
 
-    final vazias = _tabuleiro
-        .asMap()
-        .entries
-        .where((e) => e.value == null)
-        .map((e) => e.key)
-        .toList();
-    if (vazias.isEmpty) return;
-
-    int indiceEscolhido;
-
-    if (_dificuldadeCpu == 0) {
-      indiceEscolhido = vazias[DateTime.now().millisecondsSinceEpoch % vazias.length];
-    } else if (_dificuldadeCpu == 1) {
-      if (DateTime.now().millisecondsSinceEpoch % 2 == 0) {
-        indiceEscolhido = vazias[DateTime.now().millisecondsSinceEpoch % vazias.length];
-      } else {
-        indiceEscolhido = _melhorJogadaMinimax();
-      }
-    } else {
-      indiceEscolhido = _melhorJogadaMinimax();
-    }
-
-    if (indiceEscolhido < 0 || indiceEscolhido > 8) return;
-
-    setState(() {
-      _tabuleiro[indiceEscolhido] = false;
-      _vezX = true;
-      _checarResultadoLocal();
-    });
-  }
 
   void _checarFimOnline(Map<String, dynamic> data) {
     final winner = data['winner'] as String?;
