@@ -397,10 +397,12 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _vezX = !_vezX;
       _checarResultadoLocal();
     });
-    // Se for modo contra o computador e o jogo ainda estiver ativo, a CPU joga após o frame
+    // Se for modo contra o computador e o jogo ainda estiver ativo, a CPU joga
     if (_modo == _ModoJogo.localCpu && _jogoAtivo && !_vezX) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_jogoAtivo && !_vezX) _jogadaCpu();
+      Future.delayed(Duration.zero, () {
+        if (_jogoAtivo && !_vezX && _modo == _ModoJogo.localCpu) {
+          _jogadaCpu();
+        }
       });
     }
   }
@@ -821,18 +823,10 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
                         setState(() {
                           _msgStatus = 'Conectando ao servidor...';
                         });
-                        _conectarWebSocket().then((_) {
-                          if (_conectado) {
-                            setState(() => _mostrandoLogin = true);
-                          } else {
-                            setState(() {
-                              _msgStatus = 'Não foi possível conectar ao servidor. Tente novamente.';
-                            });
-                          }
-                        });
-                      } else if (_conectado) {
-                        setState(() => _mostrandoLogin = true);
+                        _conectarWebSocket();
                       }
+                      // Sempre abre a tela de login (a conexão roda em background)
+                      setState(() => _mostrandoLogin = true);
                     },
                     icon: const Icon(Icons.lock_open),
                     label: const Text('Jogar online (precisa de conta)'),
