@@ -572,7 +572,11 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
           ),
         ],
       ),
-      body: _modo == _ModoJogo.online ? _telaJogoOnline() : _telaPrincipal(),
+      body: _modo == _ModoJogo.online
+          ? _telaJogoOnline()
+          : _modo == _ModoJogo.localPvP || _modo == _ModoJogo.localCpu
+              ? _telaJogoLocal()
+              : _telaPrincipal(),
     );
   }
 
