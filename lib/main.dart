@@ -402,12 +402,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
 
     // Se for modo contra o computador e o jogo ainda estiver ativo, a CPU joga
     if (_modo == _ModoJogo.localCpu && _jogoAtivo && !_vezX) {
-      // Pequeno atraso para o usuário ver sua jogada antes da CPU responder
-      Future.delayed(const Duration(milliseconds: 600), () {
-        if (_jogoAtivo && _modo == _ModoJogo.localCpu && !_vezX) {
-          _cpuJogar();
-        }
-      });
+      _cpuJogar();
     }
   }
 
