@@ -292,6 +292,28 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
           setState(() {});
           break;
         default:
+          // Trata mensagens de estado do jogo (game.toJson do servidor)
+          // que não têm campo 'type' mas contêm gameId e board
+          if (data['gameId'] != null && data['gameId'] == _gameId) {
+            final board = data['board'] as List?;
+            final turn = data['turn'] as String?;
+            final you = data['you'] as String?;
+            final opponent = data['opponent'] as String?;
+            final winner = data['winner'] as String?;
+            final over = data['over'] as bool?;
+            if (board != null) {
+              _tabuleiroOnline.clear();
+              _tabuleiroOnline.addAll(List<String?>.from(board));
+            }
+            if (turn != null) {
+              _vezOnline = turn == _meuSimbolo;
+            }
+            if (you != null) _meuSimbolo = you;
+            if (opponent != null) _oponente = opponent;
+            if (winner != null) _vencedorOnline = winner;
+            if (over == true) _jogoOnlineAtivo = false;
+            _checarFimOnline(data);
+          }
           break;
       }
     });
