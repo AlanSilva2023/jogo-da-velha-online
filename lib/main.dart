@@ -441,8 +441,12 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
 
     if (indiceEscolhido < 0 || indiceEscolhido > 8) return;
 
-    // CPU chama a mesma função do usuário (passando índice da jogada dela)
-    _jogarLocal(indiceEscolhido);
+    // CPU joga O diretamente no tabuleiro
+    setState(() {
+      _tabuleiro[indiceEscolhido] = false; // CPU joga O
+      _vezX = true; // passa vez de volta para o usuário X
+      _checarEResultadoLocal();
+    });
   }
 
   String? _avaliarResultadoTabuleiro(List<bool?> tab) {
