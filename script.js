@@ -927,8 +927,8 @@
   });
 
   // ==================== INICIALIZAÇÃO ====================
-  connect();
   showScreen("tela-modo");
+  connect();
 
   // Atalho global: L = ler tabuleiro (quando no jogo)
   safeAddListener(document, "keydown", (event) => {
