@@ -396,19 +396,20 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
   void _jogarLocal(int indice) {
     if (!_jogoAtivo || _tabuleiro[indice] != null) return;
 
-    // Usuário joga X
+    // Marca a jogada (X = true, O = false) baseado na vez atual
     setState(() {
-      _tabuleiro[indice] = true; // X
-      _vezX = false; // passa vez para CPU (O)
+      _tabuleiro[indice] = _vezX; // true = X, false = O
+      _vezX = !_vezX; // alterna a vez
       _checarEResultadoLocal();
     });
 
-    // Anuncia a jogada do usuário para o TalkBack
+    // Anuncia a jogada para o TalkBack
+    final simbolo = _vezX ? 'O' : 'X'; // simbolo que acabou de jogar (já invertido)
     final linha = (indice ~/ 3) + 1;
     final coluna = (indice % 3) + 1;
-    _announce('Você jogou X na linha $linha, coluna $coluna.');
+    _announce('Jogador $simbolo jogou na linha $linha, coluna $coluna.');
 
-    // CPU joga O imediatamente após o usuário
+    // Se for modo contra o computador e o jogo ainda estiver ativo, a CPU joga
     if (_modo == _ModoJogo.localCpu && _jogoAtivo && !_vezX) {
       _cpuJogar();
     }
