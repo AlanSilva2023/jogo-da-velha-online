@@ -390,17 +390,19 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
 
   // ==================== JOGO LOCAL ====================
 
+  // ==================== JOGO LOCAL ====================
+
   void _jogarLocal(int indice) {
     if (!_jogoAtivo || _tabuleiro[indice] != null) return;
 
-    // Marca a jogada (X = usuário, O = CPU)
+    // Usuário joga X
     setState(() {
-      _tabuleiro[indice] = _vezX; // true = X (usuário), false = O (CPU)
-      _vezX = !_vezX; // alterna a vez
+      _tabuleiro[indice] = true; // X
+      _vezX = false; // passa vez para CPU (O)
       _checarEResultadoLocal();
     });
 
-    // Se for modo contra o computador e o jogo ainda estiver ativo, a CPU joga
+    // CPU joga O imediatamente após o usuário
     if (_modo == _ModoJogo.localCpu && _jogoAtivo && !_vezX) {
       _cpuJogar();
     }
@@ -420,25 +422,22 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
     int indiceEscolhido;
 
     if (_dificuldadeCpu == 0) {
-      // Fácil: sempre aleatório
       indiceEscolhido = vazias[DateTime.now().millisecondsSinceEpoch % vazias.length];
     } else if (_dificuldadeCpu == 1) {
-      // Médio: 50% aleatório, 50% Minimax
       if (DateTime.now().millisecondsSinceEpoch % 2 == 0) {
         indiceEscolhido = vazias[DateTime.now().millisecondsSinceEpoch % vazias.length];
       } else {
         indiceEscolhido = _melhorJogadaMinimax();
       }
     } else {
-      // Difícil: sempre Minimax
       indiceEscolhido = _melhorJogadaMinimax();
     }
 
     if (indiceEscolhido < 0 || indiceEscolhido > 8) return;
 
-    // CPU joga O diretamente no tabuleiro
+    // CPU joga O diretamente
     setState(() {
-      _tabuleiro[indiceEscolhido] = false; // CPU joga O
+      _tabuleiro[indiceEscolhido] = false; // O
       _vezX = true; // passa vez de volta para o usuário X
       _checarEResultadoLocal();
     });
