@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'update_service.dart';
 import 'log_service.dart';
@@ -402,6 +403,11 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _checarEResultadoLocal();
     });
 
+    // Anuncia a jogada do usuário para o TalkBack
+    final linha = (indice ~/ 3) + 1;
+    final coluna = (indice % 3) + 1;
+    _announce('Você jogou X na linha $linha, coluna $coluna.');
+
     // CPU joga O imediatamente após o usuário
     if (_modo == _ModoJogo.localCpu && _jogoAtivo && !_vezX) {
       _cpuJogar();
@@ -441,6 +447,16 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _vezX = true; // passa vez de volta para o usuário X
       _checarEResultadoLocal();
     });
+
+    // Anuncia a jogada do computador para o TalkBack
+    final linha = (indiceEscolhido ~/ 3) + 1;
+    final coluna = (indiceEscolhido % 3) + 1;
+    _announce('Computador jogou O na linha $linha, coluna $coluna.');
+
+    // Anuncia a vez do usuário se o jogo continuar
+    if (_jogoAtivo) {
+      _announce('Sua vez. Você joga X.');
+    }
   }
 
   String? _avaliarResultadoTabuleiro(List<bool?> tab) {
@@ -466,10 +482,13 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
     _vencedor = resultado;
     if (resultado == 'draw') {
       _empates++;
+      _announce('Empate! Ninguém venceu.');
     } else if (resultado == 'X') {
       _placarX++;
+      _announce('Você venceu! Jogador X ganhou.');
     } else if (resultado == 'O') {
       _placarO++;
+      _announce('O computador venceu! Jogador O ganhou.');
     }
   }
 
@@ -481,6 +500,16 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _vezX = true;
       _jogoAtivo = true;
       _vencedor = null;
+    });
+  }
+
+  /// Anuncia uma mensagem para leitores de tela (TalkBack/VoiceOver).
+  /// Usa um Semantics widget com label dinâmico para forçar o anuncio.
+  String _textoAnuncio = '';
+
+  void _announce(String mensagem) {
+    setState(() {
+      _textoAnuncio = mensagem;
     });
   }
 
@@ -1156,6 +1185,13 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
   Widget _telaJogoLocal() {
     return Column(
       children: [
+        // Anuncio de voz para TalkBack (anuncia jogadas e resultados)
+        Semantics(
+          label: _textoAnuncio,
+          textDirection: TextDirection.ltr,
+          child: const SizedBox.shrink(),
+        ),
+
         // Placar
         Expanded(
           flex: 1,
