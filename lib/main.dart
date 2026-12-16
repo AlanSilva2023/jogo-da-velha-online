@@ -396,6 +396,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
     // Marca a jogada (X = usuário, O = CPU)
     setState(() {
       _tabuleiro[indice] = _vezX; // true = X (usuário), false = O (CPU)
+      _vezX = !_vezX; // alterna a vez
       _checarEResultadoLocal();
     });
 
