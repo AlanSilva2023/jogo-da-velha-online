@@ -2,11 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:permission_handler/permission_handler.dart';
-
 import 'log_service.dart';
 
 // ==================== CONFIGURE AQUI ====================
@@ -191,12 +190,13 @@ class UpdateService {
 
   static Future<void> _downloadAndInstall(
       BuildContext context, String url, String fileName) async {
-    // No Android moderno, usamos o diretório interno do app (não precisa de permissão de storage)
-    final dir = await getApplicationDocumentsDirectory();
+    // Usa o diretório de Downloads público para o instalador do sistema Android
+    // conseguir acessar o arquivo APK para instalação
+    final dir = await getDownloadsDirectory();
     if (dir == null) {
-      await LogService.erro('Não foi possível obter o diretório do aplicativo.');
+      await LogService.erro('Não foi possível obter o diretório de downloads.');
       if (!context.mounted) return;
-      _showInfoDialog(context, 'Atualização', 'Erro ao acessar pasta do aplicativo.');
+      _showInfoDialog(context, 'Atualização', 'Erro ao acessar pasta de downloads.');
       return;
     }
 
@@ -268,17 +268,13 @@ class UpdateService {
 
   static Future<void> _installApk(String filePath) async {
     if (!Platform.isAndroid) return;
-    final uri = Uri.file(filePath);
-    await Process.run('am', [
-      'start',
-      '-a',
-      'android.intent.action.VIEW',
-      '-d',
-      uri.toString(),
-      '-t',
-      'application/vnd.android.package-archive',
-      '--activity-clear-task',
-    ]);
+    try {
+      const channel = MethodChannel('com.example.jogo_da_velha/update');
+      await channel.invokeMethod('installApk', {'filePath': filePath});
+    } catch (e) {
+      await LogService.erro('Erro ao chamar instalador nativo', e);
+      rethrow;
+    }
   }
 
   /// Exibe um dialog de status (sem botões, só mensagem + loading).
