@@ -1270,7 +1270,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
           child: Center(
             child: Text(
               !_jogoAtivo
-                  ? (_vencedor == null
+                  ? (_vencedor == 'draw'
                       ? 'Empate!'
                       : '$_nomeJogadorLocal venceu!')
                   : 'Vez do jogador $_nomeJogadorLocal',
