@@ -57,6 +57,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
   int _empates = 0;
   bool _jogoAtivo = true;
   String? _vencedor;
+  String? _nomeJogadorLocal;
 
   static const List<List<int>> _linhasVencedoras = [
     [0, 1, 2],
@@ -221,6 +222,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
             // Login bem-sucedido
             _userId = data['userId'];
             _userName = data['name'];
+            _nomeJogadorLocal = data['name'];
             _msgStatus = 'Login realizado: $_userName';
             _abrirLobby();
             _enviarWs({'type': 'get_online'});
@@ -429,7 +431,8 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
     final simbolo = _vezX ? 'O' : 'X'; // simbolo que acabou de jogar (já invertido)
     final linha = (indice ~/ 3) + 1;
     final coluna = (indice % 3) + 1;
-    _announce('Jogador $simbolo jogou na linha $linha, coluna $coluna.');
+    final nomeAnuncio = simbolo == 'X' ? '$_nomeJogadorLocal' : 'Computador';
+    _announce('$nomeAnuncio jogou na linha $linha, coluna $coluna.');
 
     // Se for modo contra o computador e o jogo ainda estiver ativo, a CPU joga
     if (_modo == _ModoJogo.localCpu && _jogoAtivo && !_vezX) {
@@ -508,10 +511,10 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _announce('Empate! Ninguém venceu.');
     } else if (resultado == 'X') {
       _placarX++;
-      _announce('Você venceu! Jogador X ganhou.');
+      _announce('Você venceu! $_nomeJogadorLocal ganhou.');
     } else if (resultado == 'O') {
       _placarO++;
-      _announce('O computador venceu! Jogador O ganhou.');
+      _announce('O computador venceu!');
     }
   }
 
@@ -523,6 +526,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _vezX = true;
       _jogoAtivo = true;
       _vencedor = null;
+      _nomeJogadorLocal = _userName ?? 'Jogador';
     });
   }
 
@@ -590,6 +594,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _vezX = true;
       _jogoAtivo = true;
       _vencedor = null;
+      _nomeJogadorLocal = _userName ?? 'Jogador';
     });
   }
 
@@ -856,7 +861,10 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
                   width: double.infinity,
                   height: 56,
                   child: ElevatedButton.icon(
-                    onPressed: () => setState(() => _modo = _ModoJogo.localPvP),
+                    onPressed: () => setState(() {
+                      _modo = _ModoJogo.localPvP;
+                      _nomeJogadorLocal = _userName ?? 'Jogador';
+                    }),
                     icon: const Icon(Icons.people),
                     label: const Text('2 jogadores (mesmo aparelho)'),
                   ),
@@ -1264,8 +1272,8 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
               !_jogoAtivo
                   ? (_vencedor == null
                       ? 'Empate!'
-                      : 'Jogador $_vencedor venceu!')
-                  : 'Vez do jogador ${_vezX ? 'X' : 'O'}',
+                      : '$_nomeJogadorLocal venceu!')
+                  : 'Vez do jogador $_nomeJogadorLocal',
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
