@@ -916,13 +916,23 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
                   height: 56,
                   child: ElevatedButton.icon(
                     onPressed: () {
+                      if (_userName != null) {
+                        // Já está logado: vai direto para o lobby
+                        setState(() {
+                          _mostrandoLogin = false;
+                          _mostrandoLobby = true;
+                          _msgStatus = 'Lobby — usuários online';
+                        });
+                        _enviarWs({'type': 'get_online'});
+                        return;
+                      }
                       if (!_conectado && !_conectando) {
                         setState(() {
                           _msgStatus = 'Conectando ao servidor...';
                         });
                         _conectarWebSocket();
                       }
-                      // Sempre abre a tela de login (a conexão roda em background)
+                      // Usuário não logado: abre tela de login
                       setState(() => _mostrandoLogin = true);
                     },
                     icon: const Icon(Icons.lock_open),
