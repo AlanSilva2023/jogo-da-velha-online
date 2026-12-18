@@ -530,6 +530,37 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
     });
   }
 
+  /// Volta ao menu principal, limpando o estado do jogo atual (qualquer modo).
+  void _voltarAoMenuPrincipal() {
+    // Se estiver em partida online, notifica o servidor antes de sair
+    if (_gameId != null) {
+      _enviarWs({'type': 'leave'});
+    }
+    setState(() {
+      _modo = null;
+      _mostrandoLobby = false;
+      _mostrandoLogin = false;
+      _gameId = null;
+      _meuSimbolo = null;
+      _oponente = null;
+      _tabuleiroOnline.fillRange(0, 9, null);
+      _jogoOnlineAtivo = true;
+      _vencedorOnline = null;
+      _vezOnline = true;
+      for (int i = 0; i < _tabuleiro.length; i++) {
+        _tabuleiro[i] = null;
+      }
+      _vezX = true;
+      _jogoAtivo = true;
+      _vencedor = null;
+      _placarX = 0;
+      _placarO = 0;
+      _empates = 0;
+      _nomeJogadorLocal = null;
+      _msgStatus = 'Menu principal';
+    });
+  }
+
   /// Anuncia uma mensagem para leitores de tela (TalkBack/VoiceOver).
   /// Usa um Semantics widget com label dinâmico para forçar o anuncio.
   String _textoAnuncio = '';
@@ -1168,21 +1199,35 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
         // Botões
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(
+          child: Column(
             children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: _gameId != null ? _sairDoJogoOnline : null,
-                  icon: const Icon(Icons.logout),
-                  label: const Text('Sair da partida'),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _gameId != null ? _sairDoJogoOnline : null,
+                      icon: const Icon(Icons.logout),
+                      label: const Text('Sair da partida'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () => _reiniciarOnline(),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Nova partida'),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _reiniciarOnline(),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Nova partida'),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: OutlinedButton.icon(
+                  onPressed: _voltarAoMenuPrincipal,
+                  icon: const Icon(Icons.menu),
+                  label: const Text('Voltar ao menu principal'),
                 ),
               ),
             ],
@@ -1286,18 +1331,32 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
         // Botão reiniciar
         Padding(
           padding: const EdgeInsets.all(16),
-          child: SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton.icon(
-              onPressed: _reiniciarLocal,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Jogar novamente'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF6D28D9),
-                foregroundColor: Colors.white,
+          child: Column(
+            children: [
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  onPressed: _reiniciarLocal,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Jogar novamente'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF6D28D9),
+                    foregroundColor: Colors.white,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: OutlinedButton.icon(
+                  onPressed: _voltarAoMenuPrincipal,
+                  icon: const Icon(Icons.menu),
+                  label: const Text('Voltar ao menu principal'),
+                ),
+              ),
+            ],
           ),
         ),
       ],
