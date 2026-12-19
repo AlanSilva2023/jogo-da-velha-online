@@ -31,7 +31,7 @@ jobs:
         run: flutter pub get
 
       - name: Build web
-        run: flutter build web --release
+        run: flutter build web --release --base-href=/jogo-da-velha-online/
 
       - name: Add .nojekyll to skip Jekyll processing
         run: touch build/web/.nojekyll
