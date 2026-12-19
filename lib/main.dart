@@ -42,7 +42,7 @@ class JogoDaVelhaPage extends StatefulWidget {
 
 enum _ModoJogo { localPvP, localCpu, online }
 
-class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
+class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingObserver {
   // ---------- Estado geral ----------
   _ModoJogo? _modo;
   int _dificuldadeCpu = 1; // 0=facil, 1=medio, 2=dificil
@@ -98,19 +98,37 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
 
   // ---------- Timer de reconexão ----------
   Timer? _reconnectTimer;
+  Timer? _heartbeatTimer;
   int _tentativasReconexao = 0;
 
   @override
   void initState() {
     super.initState();
     _montado = true;
+    WidgetsBinding.instance.addObserver(this);
     _conectarWebSocket();
+    _iniciarHeartbeat();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      if (_montado && _userId != null && _conectado) {
+        _enviarWs({'type': 'get_online'});
+      }
+      if (_montado && _userId != null && !_conectado && !_conectando) {
+        _conectarWebSocket();
+      }
+    }
   }
 
   @override
   void dispose() {
     _montado = false;
+    WidgetsBinding.instance.removeObserver(this);
     _reconnectTimer?.cancel();
+    _heartbeatTimer?.cancel();
     _wsSubscription?.cancel();
     _channel?.sink.close();
     _loginNomeCtrl.dispose();
@@ -223,7 +241,10 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
             _userId = data['userId'];
             _userName = data['name'];
             _nomeJogadorLocal = data['name'];
-            _msgStatus = 'Login realizado: $_userName';
+            _msgStatus = 'Conectado como $_userName';
+            // Limpa os campos de usuário e senha após o login
+            _loginNomeCtrl.clear();
+            _loginSenhaCtrl.clear();
             _abrirLobby();
             _enviarWs({'type': 'get_online'});
           } else {
@@ -292,6 +313,9 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
           _oponente = null;
           _tabuleiroOnline.fillRange(0, 9, null);
           setState(() {});
+          break;
+        case 'pong':
+          // Resposta do heartbeat - conexão está ativa
           break;
         default:
           // Trata mensagens de estado do jogo (game.toJson do servidor)
@@ -367,6 +391,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _modo = _ModoJogo.online;
       _msgStatus = 'Partida vs $_oponente — Você é $_meuSimbolo';
     });
+    print('CLIENTE: Partida iniciada - modo=online, gameId=$_gameId, eu=$_meuSimbolo, oponente=$_oponente');
   }
 
   void _abrirLobby() {
@@ -374,6 +399,15 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> {
       _mostrandoLogin = false;
       _mostrandoLobby = true;
       _msgStatus = 'Lobby — usuários online';
+    });
+  }
+
+  void _iniciarHeartbeat() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      if (_montado && _conectado && _channel?.sink != null) {
+        _channel!.sink.add(jsonEncode({'type': 'ping'}));
+      }
     });
   }
 
