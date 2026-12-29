@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:html' as html;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -8,8 +10,16 @@ import 'update_service.dart';
 import 'log_service.dart';
 
 // ==================== CONFIGURAÇÃO DA API ====================
-// WebSocket da API do jogo da velha na VPS (nginx reverse proxy na porta 4041)
-const String _wsUrl = 'ws://162.35.27.25:4041/ws';
+// WebSocket da API do jogo da velha na VPS
+// Em HTTPS (wss://) usa a porta 443 (nginx SSL), em HTTP (ws://) usa a porta 4041
+// Isso evita SecurityError quando a página é carregada via HTTPS.
+String _getWsUrl() {
+  if (kIsWeb) {
+    final isSecure = html.window.location.protocol == 'https:';
+    return '${isSecure ? 'wss' : 'ws'}://162.35.27.25${isSecure ? '' : ':4041'}/ws';
+  }
+  return 'ws://162.35.27.25:4041/ws';
+}
 // ============================================================
 
 void main() {
@@ -92,6 +102,9 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
   final List<Map<String, dynamic>> _usuariosOnline = [];
   TextEditingController _loginNomeCtrl = TextEditingController();
   TextEditingController _loginSenhaCtrl = TextEditingController();
+  TextEditingController _loginEmailCtrl = TextEditingController();
+  bool _temEmailRecuperacao = false;
+  String? _emailRecuperacaoMascarado;
   TextEditingController _inviteNomeCtrl = TextEditingController();
 
   bool _montado = false;
@@ -108,6 +121,25 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
     _conectarWebSocket();
     _iniciarHeartbeat();
+    _registrarDesconexaoAoFecharNavegador();
+  }
+
+  void _registrarDesconexaoAoFecharNavegador() {
+    if (!kIsWeb) return;
+    html.window.onBeforeUnload.listen((_) {
+      try {
+        if (_channel?.sink != null) {
+          _channel!.sink.close();
+        }
+      } catch (_) {}
+    });
+    html.window.onUnload.listen((_) {
+      try {
+        if (_channel?.sink != null) {
+          _channel!.sink.close();
+        }
+      } catch (_) {}
+    });
   }
 
   @override
@@ -133,6 +165,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
     _channel?.sink.close();
     _loginNomeCtrl.dispose();
     _loginSenhaCtrl.dispose();
+    _loginEmailCtrl.dispose();
     _inviteNomeCtrl.dispose();
     super.dispose();
   }
@@ -140,7 +173,11 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
   // ==================== WEBSOCKET ====================
 
   Future<void> _conectarWebSocket() async {
-    if (!_montado) return;
+    print('CLIENTE: _conectarWebSocket chamado - conectado=$_conectado, conectando=$_conectando, montado=$_montado');
+    if (!_montado) {
+      print('CLIENTE: _conectarWebSocket abortado - não montado');
+      return;
+    }
     setState(() {
       _conectando = true;
       _erroWs = '';
@@ -148,8 +185,9 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
     });
 
     try {
-      await LogService.info('Conectando WebSocket: $_wsUrl');
-      final channel = WebSocketChannel.connect(Uri.parse(_wsUrl));
+      await LogService.info('Conectando WebSocket: ${_getWsUrl()}');
+      print('CLIENTE: Chamando WebSocketChannel.connect(${_getWsUrl()})');
+      final channel = WebSocketChannel.connect(Uri.parse(_getWsUrl()));
       _channel = channel;
 
       _wsSubscription = channel.stream.listen(
@@ -158,6 +196,8 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
           if (!_montado) return;
           _erroWs = 'Erro de conexão WebSocket';
           _msgStatus = 'Erro de conexão';
+          print('CLIENTE: Erro WebSocket - $erro');
+          print('CLIENTE: Stack trace - $stackTrace');
           setState(() {});
           LogService.erro('Erro WebSocket', erro, stackTrace);
           _tentarReconectar();
@@ -166,6 +206,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
           if (!_montado) return;
           _conectado = false;
           _msgStatus = 'Desconectado do servidor';
+          print('CLIENTE: WebSocket fechado pelo servidor');
           setState(() {});
           LogService.info('WebSocket fechado pelo servidor');
           _tentarReconectar();
@@ -180,8 +221,11 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
         _erroWs = '';
         _tentativasReconexao = 0;
       });
+      print('CLIENTE: WebSocket conectado com sucesso - _conectado=$_conectado');
       await LogService.info('WebSocket conectado com sucesso');
     } catch (e, s) {
+      print('CLIENTE: Exceção ao conectar WebSocket - $e');
+      print('CLIENTE: Stack trace - $s');
       if (!_montado) return;
       setState(() {
         _conectando = false;
@@ -213,9 +257,12 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
   }
 
   void _enviarWs(Map<String, dynamic> dados) {
+    print('CLIENTE: _enviarWs - tipo=${dados['type']}, conectado=$_conectado, channelSink=${_channel?.sink != null}');
     if (_channel?.sink != null && _conectado) {
       _channel!.sink.add(jsonEncode(dados));
+      print('CLIENTE: _enviarWs - mensagem enviada com sucesso: ${jsonEncode(dados)}');
     } else {
+      print('CLIENTE: _enviarWs - FALHA ao enviar: não está conectado');
       LogService.erro('Tentativa de enviar WebSocket sem conexão: ${dados['type']}');
     }
   }
@@ -240,6 +287,8 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
             // Login bem-sucedido
             _userId = data['userId'];
             _userName = data['name'];
+            _temEmailRecuperacao = data['hasEmail'] == true;
+            _emailRecuperacaoMascarado = data['email'] as String?;
             _nomeJogadorLocal = data['name'];
             _msgStatus = 'Conectado como $_userName';
             // Limpa os campos de usuário e senha após o login
@@ -248,10 +297,26 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
             _abrirLobby();
             _enviarWs({'type': 'get_online'});
           } else {
-            // Registro bem-sucedido
+            // Registro / recuperação / conta: mensagem do servidor
             _msgStatus = data['message'] ?? 'Conta criada! Faça login.';
             _loginSenhaCtrl.clear();
+            if (data.containsKey('hasEmail')) {
+              _temEmailRecuperacao = data['hasEmail'] == true;
+              _emailRecuperacaoMascarado = data['email'] as String?;
+            }
+            _announce(_msgStatus);
           }
+          break;
+        case 'account_deleted':
+          _msgStatus = data['message'] ?? 'Conta apagada.';
+          _userId = null;
+          _userName = null;
+          _gameId = null;
+          _temEmailRecuperacao = false;
+          _emailRecuperacaoMascarado = null;
+          _mostrandoLobby = false;
+          _mostrandoLogin = true;
+          _announce(_msgStatus);
           break;
         case 'error':
           _erroWs = data['message'] ?? 'Erro';
@@ -273,6 +338,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
           _gameId = data['gameId'];
           _meuSimbolo = data['you'];
           _oponente = data['opponent'];
+          print('CLIENTE: invite_accepted - gameId=$_gameId, meuSimbolo=$_meuSimbolo, oponente=$_oponente');
           _iniciarPartidaOnline();
           break;
         case 'game_start':
@@ -288,9 +354,11 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
           final board = data['board'] as List?;
           final turn = data['turn'] as String?;
           if (pos != null && board != null) {
-            _tabuleiroOnline.clear();
-            _tabuleiroOnline.addAll(List<String?>.from(board));
-            _vezOnline = turn == _meuSimbolo;
+            setState(() {
+              _tabuleiroOnline.clear();
+              _tabuleiroOnline.addAll(List<String?>.from(board));
+              _vezOnline = turn == _meuSimbolo;
+            });
             _checarFimOnline(data);
           }
           break;
@@ -320,7 +388,14 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
         default:
           // Trata mensagens de estado do jogo (game.toJson do servidor)
           // que não têm campo 'type' mas contêm gameId e board
-          if (data['gameId'] != null && data['gameId'] == _gameId) {
+          final msgGameId = data['gameId'] as String?;
+          if (msgGameId != null && (_gameId == null || msgGameId == _gameId)) {
+            // Se ainda não temos _gameId (game.toJson chegou antes do invite_accepted),
+            // definimos a partir desta mensagem
+            if (_gameId == null) {
+              _gameId = msgGameId;
+              print('CLIENTE: gameId definido a partir de game.toJson: $_gameId');
+            }
             final board = data['board'] as List?;
             final turn = data['turn'] as String?;
             final you = data['you'] as String?;
@@ -338,6 +413,17 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
             if (opponent != null) _oponente = opponent;
             if (winner != null) _vencedorOnline = winner;
             if (over == true) _jogoOnlineAtivo = false;
+            print('CLIENTE: game.toJson processado - gameId=$_gameId, board=$board, turn=$turn, you=$you, opponent=$opponent, ativo=$_jogoOnlineAtivo');
+            // Garante que o modo online esteja ativo
+            if (_modo != _ModoJogo.online) {
+              setState(() {
+                _modo = _ModoJogo.online;
+                _jogoOnlineAtivo = true;
+                _vencedorOnline = null;
+              });
+            } else {
+              setState(() {});
+            }
             _checarFimOnline(data);
           }
           break;
@@ -443,8 +529,197 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
       'type': registrar ? 'register' : 'login',
       'name': nome,
       'password': senha,
+      if (registrar && _loginEmailCtrl.text.trim().isNotEmpty)
+        'email': _loginEmailCtrl.text.trim(),
       'savePassword': true,
     });
+  }
+
+  // ---------- Esqueci minha senha ----------
+  void _dialogoEsqueciSenha() {
+    final nomeCtrl = TextEditingController(text: _loginNomeCtrl.text.trim());
+    final codigoCtrl = TextEditingController();
+    final novaSenhaCtrl = TextEditingController();
+    var codigoPedido = false;
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Recuperar senha'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                    'Informe seu nome de usuário. Enviaremos um código de 6 dígitos para o Gmail cadastrado na conta.'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nomeCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nome de usuário',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (codigoPedido) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: codigoCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Código recebido no Gmail',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: novaSenhaCtrl,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Nova senha',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancelar'),
+            ),
+            if (!codigoPedido)
+              ElevatedButton(
+                onPressed: () {
+                  if (nomeCtrl.text.trim().isEmpty) return;
+                  _enviarWs({
+                    'type': 'forgot_password',
+                    'name': nomeCtrl.text.trim(),
+                  });
+                  setDialogState(() => codigoPedido = true);
+                },
+                child: const Text('Enviar código'),
+              )
+            else
+              ElevatedButton(
+                onPressed: () {
+                  _enviarWs({
+                    'type': 'reset_password',
+                    'name': nomeCtrl.text.trim(),
+                    'code': codigoCtrl.text.trim(),
+                    'newPassword': novaSenhaCtrl.text.trim(),
+                  });
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('Trocar senha'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------- Gmail de recuperação (já logado) ----------
+  void _dialogoEmailRecuperacao() {
+    final emailCtrl = TextEditingController();
+    final senhaCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Gmail de recuperação'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_temEmailRecuperacao
+                  ? 'Gmail atual: ${_emailRecuperacaoMascarado ?? ''}. Para trocar, informe o novo Gmail e sua senha. Deixe o Gmail vazio para remover.'
+                  : 'Cadastre um Gmail para recuperar a senha se esquecer. Informe o Gmail e sua senha atual.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Gmail de recuperação',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: senhaCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Sua senha atual',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              _enviarWs({
+                'type': 'update_email',
+                'email': emailCtrl.text.trim(),
+                'password': senhaCtrl.text.trim(),
+              });
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- Apagar minha conta ----------
+  void _dialogoApagarConta() {
+    final senhaCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Apagar minha conta'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                  'Tem certeza? Seu usuário e o Gmail de recuperação serão apagados do servidor e não dá para desfazer. Para confirmar, digite sua senha.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: senhaCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Sua senha',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () {
+              _enviarWs({
+                'type': 'delete_account',
+                'password': senhaCtrl.text.trim(),
+              });
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Apagar conta'),
+          ),
+        ],
+      ),
+    );
   }
 
   // ==================== JOGO LOCAL ====================
@@ -795,6 +1070,17 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
         _meuSimbolo != null &&
         _vezOnline &&
         _gameId != null;
+    print('CLIENTE: clique celula $indice - ativo=$_jogoOnlineAtivo, valor=$valor, meuSimbolo=$_meuSimbolo, vezOnline=$_vezOnline, gameId=$_gameId, podeJogar=$podeJogar');
+
+    if (!podeJogar && valor == null) {
+      String motivo;
+      if (!_jogoOnlineAtivo) motivo = 'Jogo não está ativo';
+      else if (_meuSimbolo == null) motivo = 'Seu símbolo não foi definido';
+      else if (!_vezOnline) motivo = 'Não é a sua vez';
+      else if (_gameId == null) motivo = 'Partida não iniciada';
+      else motivo = 'Não é possível jogar';
+      _exibirMotivoNaoPodeJogar(motivo);
+    }
 
     return Semantics(
       label: _labelCelula(indice, online: true),
@@ -824,13 +1110,29 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
   }
 
   void _jogarOnline(int indice) {
-    if (_gameId == null || _meuSimbolo == null) return;
+    print('CLIENTE: _jogarOnline chamado - indice=$indice, gameId=$_gameId, meuSimbolo=$_meuSimbolo, conectado=$_conectado');
+    if (_gameId == null || _meuSimbolo == null) {
+      print('CLIENTE: _jogarOnline abortado - gameId ou meuSimbolo null');
+      return;
+    }
+    print('CLIENTE: _jogarOnline - enviando mensagem move para o servidor');
     _enviarWs({
       'type': 'move',
       'gameId': _gameId,
       'position': indice,
       'player': _meuSimbolo,
     });
+    print('CLIENTE: _jogarOnline - mensagem move enviada com sucesso');
+  }
+
+  void _exibirMotivoNaoPodeJogar(String motivo) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Não foi possível jogar: $motivo'),
+        backgroundColor: Colors.red,
+        duration: const Duration(seconds: 3),
+      ),
+    );
   }
 
   void _convidarUsuario(String nomeAlvo) {
@@ -1032,6 +1334,15 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
                     border: OutlineInputBorder(),
                   ),
                 ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _loginEmailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Gmail para recuperar a senha (opcional, só no cadastro)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
                 const SizedBox(height: 24),
                 SizedBox(
                   width: double.infinity,
@@ -1052,7 +1363,13 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
                     label: const Text('Criar conta'),
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
+                TextButton.icon(
+                  onPressed: _dialogoEsqueciSenha,
+                  icon: const Icon(Icons.lock_reset),
+                  label: const Text('Esqueci minha senha'),
+                ),
+                const SizedBox(height: 12),
                 TextButton.icon(
                   onPressed: () => setState(() => _mostrandoLogin = false),
                   icon: const Icon(Icons.arrow_back),
@@ -1160,6 +1477,30 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
                         onPressed: () => setState(() => _mostrandoLobby = false),
                         icon: const Icon(Icons.arrow_back),
                         label: const Text('Voltar ao menu'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _dialogoEmailRecuperacao,
+                        icon: const Icon(Icons.mark_email_read),
+                        label: Text(_temEmailRecuperacao
+                            ? 'Gmail de recuperação'
+                            : 'Cadastrar Gmail de recuperação'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _dialogoApagarConta,
+                        icon: const Icon(Icons.delete_forever),
+                        label: const Text('Apagar minha conta'),
+                        style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.red),
                       ),
                     ),
                   ],
