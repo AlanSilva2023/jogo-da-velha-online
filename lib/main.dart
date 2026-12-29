@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:html' as html;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
+import 'platform_html.dart' as platform;
 import 'update_service.dart';
 import 'log_service.dart';
 
@@ -15,7 +15,7 @@ import 'log_service.dart';
 // Isso evita SecurityError quando a página é carregada via HTTPS.
 String _getWsUrl() {
   if (kIsWeb) {
-    final isSecure = html.window.location.protocol == 'https:';
+    final isSecure = platform.isHttps;
     return '${isSecure ? 'wss' : 'ws'}://162.35.27.25${isSecure ? '' : ':4041'}/ws';
   }
   return 'ws://162.35.27.25:4041/ws';
@@ -126,18 +126,9 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
 
   void _registrarDesconexaoAoFecharNavegador() {
     if (!kIsWeb) return;
-    html.window.onBeforeUnload.listen((_) {
+    platform.registrarDesconexaoAoFechar(() {
       try {
-        if (_channel?.sink != null) {
-          _channel!.sink.close();
-        }
-      } catch (_) {}
-    });
-    html.window.onUnload.listen((_) {
-      try {
-        if (_channel?.sink != null) {
-          _channel!.sink.close();
-        }
+        _channel?.sink.close();
       } catch (_) {}
     });
   }
