@@ -17,9 +17,9 @@ android {
     signingConfigs {
         create("release") {
             storeFile = file("../key/velha_upload.jks")
-            storePassword = "velha123"
+            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
             keyAlias = "upload"
-            keyPassword = "velha123"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
         }
     }
 

@@ -8,10 +8,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'log_service.dart';
 
-// ==================== CONFIGURE AQUI ====================
-// Repositório GitHub onde os releases (com o APK) são publicados.
-const String _githubRepo = 'AlanSilva2023/jogo-da-velha-online';
-// =======================================================
+// Atualização servida pela VPS do Alan (funciona com o repositório privado).
+const String _versaoUrl = 'http://162.35.27.25:4041/versao.json';
 
 class UpdateService {
   static Future<String?> _getCurrentVersion() async {
@@ -20,23 +18,18 @@ class UpdateService {
   }
 
   static Future<Map<String, dynamic>?> _checkGitHubRelease() async {
-    final url = Uri.parse('https://api.github.com/repos/$_githubRepo/releases/latest');
+    final url = Uri.parse(_versaoUrl);
     try {
-      await LogService.info('Verificando atualização no GitHub: $_githubRepo');
-      final response = await http.get(
-        url,
-        headers: {'Accept': 'application/vnd.github+json'},
-      ).timeout(const Duration(seconds: 15));
+      await LogService.info('Verificando atualização no servidor');
+      final response = await http.get(url).timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
-      await LogService.erro(
-        'GitHub retornou status ${response.statusCode} ao verificar release',
-      );
+      await LogService.erro('Servidor retornou status ${response.statusCode} ao verificar versao');
       return null;
     } catch (e, s) {
-      await LogService.erro('Erro ao consultar release do GitHub', e, s);
+      await LogService.erro('Erro ao consultar versao no servidor', e, s);
       return null;
     }
   }
@@ -82,7 +75,7 @@ class UpdateService {
 
     if (release == null) {
       if (showUpToDate) {
-        await LogService.erro('Não foi possível consultar o GitHub para verificar atualizações.');
+        await LogService.erro('Não foi possível consultar o servidor para verificar atualizações.');
         if (!context.mounted) return;
         _showInfoDialog(context, 'Atualização',
             'Não foi possível verificar atualizações agora. Tente novamente mais tarde.');
@@ -90,15 +83,15 @@ class UpdateService {
       return;
     }
 
-    final tagName = release['tag_name'] as String?;
-    final assets = release['assets'] as List?;
+    final tagName = release['version'] as String?;
+    final apkUrl = release['apk'] as String?;
 
-    if (tagName == null || assets == null || assets.isEmpty) {
+    if (tagName == null || apkUrl == null) {
       if (showUpToDate) {
-        await LogService.erro('Release sem tag ou sem assets encontrados.');
+        await LogService.erro('versao.json sem version/apk.');
         if (!context.mounted) return;
         _showInfoDialog(context, 'Atualização',
-            'Nenhum release com APK encontrado no GitHub.');
+            'Nenhuma atualização encontrada no servidor.');
       }
       return;
     }
@@ -114,35 +107,8 @@ class UpdateService {
       return;
     }
 
-    // Encontra o asset .apk
-    Map<String, dynamic>? apkAsset;
-    for (final a in assets) {
-      final name = a['name'] as String?;
-      if (name != null && name.endsWith('.apk')) {
-        apkAsset = a as Map<String, dynamic>;
-        break;
-      }
-    }
-
-    if (apkAsset == null) {
-      if (showUpToDate) {
-        await LogService.erro('Nenhum asset .apk encontrado no release $tagName.');
-        if (!context.mounted) return;
-        _showInfoDialog(context, 'Atualização',
-            'Nenhum APK encontrado no release mais recente.');
-      }
-      return;
-    }
-
-    final downloadUrl = apkAsset['browser_download_url'] as String?;
-    final fileName = apkAsset['name'] as String?;
-
-    if (downloadUrl == null || fileName == null) {
-      await LogService.erro('URL de download ou nome do arquivo ausentes no release $tagName.');
-      if (!context.mounted) return;
-      _showInfoDialog(context, 'Atualização', 'Erro ao obter dados do APK para download.');
-      return;
-    }
+    final downloadUrl = apkUrl;
+    const fileName = 'jogo-da-velha.apk';
 
     await LogService.info('Nova versão disponível: $tagName. Iniciando download.');
     _promptUpdate(context, tagName, downloadUrl, fileName, current ?? 'desconhecida');

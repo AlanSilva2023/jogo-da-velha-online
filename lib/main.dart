@@ -1148,13 +1148,23 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
         title: const Text('Jogo da Velha'),
         centerTitle: true,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.cloud_download),
-            tooltip: 'Verificar atualização',
-            onPressed: () => UpdateService.checkForUpdates(
-              context: context,
-              showUpToDate: true,
-            ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.settings),
+            tooltip: 'Configurações',
+            onSelected: (valor) {
+              if (valor == 'atualizar') {
+                UpdateService.checkForUpdates(context: context, showUpToDate: true);
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem<String>(
+                value: 'atualizar',
+                child: ListTile(
+                  leading: Icon(Icons.system_update),
+                  title: Text('Atualizar aplicativo'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
