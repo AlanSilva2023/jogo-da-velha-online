@@ -104,6 +104,8 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
   TextEditingController _loginSenhaCtrl = TextEditingController();
   TextEditingController _loginEmailCtrl = TextEditingController();
   bool _temEmailRecuperacao = false;
+  String? _credNome;
+  String? _credSenha; // so em memoria, para re-login apos reconexao
   String? _emailRecuperacaoMascarado;
   TextEditingController _inviteNomeCtrl = TextEditingController();
 
@@ -165,10 +167,12 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
 
   Future<void> _conectarWebSocket() async {
     print('CLIENTE: _conectarWebSocket chamado - conectado=$_conectado, conectando=$_conectando, montado=$_montado');
-    if (!_montado) {
-      print('CLIENTE: _conectarWebSocket abortado - não montado');
+    if (!_montado || _conectando) {
+      print('CLIENTE: _conectarWebSocket abortado - não montado ou já conectando');
       return;
     }
+    try { await _wsSubscription?.cancel(); } catch (_) {}
+    try { await _channel?.sink.close(); } catch (_) {}
     setState(() {
       _conectando = true;
       _erroWs = '';
@@ -213,6 +217,9 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
         _tentativasReconexao = 0;
       });
       print('CLIENTE: WebSocket conectado com sucesso - _conectado=$_conectado');
+      if (_credNome != null && _credSenha != null) {
+        _enviarWs({'type': 'login', 'name': _credNome, 'password': _credSenha});
+      }
       await LogService.info('WebSocket conectado com sucesso');
     } catch (e, s) {
       print('CLIENTE: Exceção ao conectar WebSocket - $e');
@@ -285,7 +292,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
             // Limpa os campos de usuário e senha após o login
             _loginNomeCtrl.clear();
             _loginSenhaCtrl.clear();
-            _abrirLobby();
+            if (!_mostrandoLobby && _gameId == null) _abrirLobby();
             _enviarWs({'type': 'get_online'});
           } else {
             // Registro / recuperação / conta: mensagem do servidor
@@ -299,6 +306,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
           }
           break;
         case 'account_deleted':
+          _credNome = null; _credSenha = null;
           _msgStatus = data['message'] ?? 'Conta apagada.';
           _userId = null;
           _userName = null;
@@ -516,6 +524,7 @@ class _JogoDaVelhaPageState extends State<JogoDaVelhaPage> with WidgetsBindingOb
       });
       return;
     }
+    if (!registrar) { _credNome = nome; _credSenha = senha; }
     _enviarWs({
       'type': registrar ? 'register' : 'login',
       'name': nome,
